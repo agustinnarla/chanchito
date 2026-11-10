@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { parseMovementForm, type MovementFormValues } from './form'
 
 const CATEGORY_ID = '0b6f8a1e-3c1d-4f7a-9a65-2f1f0a9b8c7d'
+const ACCOUNT_ID = '5d2c4f9a-1b3e-4c8d-9e7f-6a5b4c3d2e1f'
 
 const valid: MovementFormValues = {
   amount: '1.234,56',
   currency: 'ARS',
   occurredOn: '2026-10-07',
   categoryId: CATEGORY_ID,
+  accountId: ACCOUNT_ID,
   description: '  Compra   del mes ',
 }
 
@@ -19,6 +21,7 @@ describe('parseMovementForm', () => {
         amount: { amount: 123456, currency: 'ARS' },
         occurredOn: '2026-10-07',
         categoryId: CATEGORY_ID,
+        accountId: ACCOUNT_ID,
         description: 'Compra del mes',
       },
     })
@@ -56,7 +59,7 @@ describe('parseMovementForm', () => {
     })
   })
 
-  it('keeps the chosen currency', () => {
+  it("keeps the chosen account's currency", () => {
     const result = parseMovementForm({ ...valid, amount: '100', currency: 'USD' })
     expect(result.ok && result.data.amount).toEqual({ amount: 10000, currency: 'USD' })
   })
@@ -65,6 +68,13 @@ describe('parseMovementForm', () => {
     expect(parseMovementForm({ ...valid, categoryId: '' })).toEqual({
       ok: false,
       errors: { categoryId: 'Elegí una categoría.' },
+    })
+  })
+
+  it('requires an account', () => {
+    expect(parseMovementForm({ ...valid, accountId: '' })).toEqual({
+      ok: false,
+      errors: { accountId: 'Elegí una cuenta.' },
     })
   })
 
@@ -81,11 +91,13 @@ describe('parseMovementForm', () => {
       currency: 'ARS',
       occurredOn: '',
       categoryId: '',
+      accountId: '',
       description: 'a'.repeat(101),
     })
 
     expect(result.ok).toBe(false)
     expect(!result.ok && Object.keys(result.errors).sort()).toEqual([
+      'accountId',
       'amount',
       'categoryId',
       'description',

@@ -27,6 +27,7 @@ function movement(overrides: Partial<Movement> & Pick<Movement, 'category'>): Mo
     amount: { amount: 1000, currency: 'ARS' },
     occurredOn: '2026-10-07',
     description: null,
+    account: { id: 'a-cash', name: 'Efectivo', emoji: 'money_bag', archived: false },
     createdAt: `2026-10-07T12:00:${String(seq).padStart(2, '0')}.000000+00:00`,
     ...overrides,
   }
@@ -97,6 +98,18 @@ describe('filterMovements', () => {
 
   it('filters by currency', () => {
     expect(ids(filterMovements(all, { currency: 'USD' }))).toEqual(ids([superUsd, sueldo]))
+  })
+
+  it('filters by account', () => {
+    const bank = movement({
+      category: categories.super,
+      account: { id: 'a-bank', name: 'Banco', emoji: 'bank', archived: false },
+    })
+    expect(ids(filterMovements([...all, bank], { accountId: 'a-bank' }))).toEqual(ids([bank]))
+  })
+
+  it('keeps no movements when filtering by transfers', () => {
+    expect(filterMovements(all, { kind: 'transfer' })).toEqual([])
   })
 
   it('combines filters', () => {
