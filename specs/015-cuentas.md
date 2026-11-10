@@ -250,7 +250,7 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] web: pantalla `/cuentas` (listado, crear, editar, ajustar saldo, archivar, eliminar y restaurar)
 - [x] web: cuenta en el formulario y en la lista de movimientos, y filtro por cuenta
 - [x] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
-- [ ] mobile: cuenta en el formulario de movimiento
+- [x] mobile: cuenta en el formulario de movimiento
 - [ ] ADR 0002: moneda por cuenta y transferencias de la misma moneda
 - [ ] Spec 015 hecha
 

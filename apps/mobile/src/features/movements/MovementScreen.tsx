@@ -1,6 +1,8 @@
 import {
   currentMonth,
+  defaultAccountId,
   parseMonth,
+  type Account,
   type Category,
   type Movement,
   type MovementInput,
@@ -12,6 +14,7 @@ import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
 import { IconButton } from '@/components/IconButton'
 import { Screen } from '@/components/Screen'
+import { useAccounts, useLastUsedAccountId } from '@/features/accounts/hooks'
 import { useCategories } from '@/features/categories/hooks'
 import { useTheme } from '@/theme/use-theme'
 import { useCreateMovement, useDeleteMovement, useMovements, useUpdateMovement } from './hooks'
@@ -26,13 +29,23 @@ export function MovementScreen() {
   const params = useLocalSearchParams<{ id?: string; mes?: string }>()
   const month = parseMonth(params.mes, currentMonth())
   const categories = useCategories()
+  const accounts = useAccounts()
+  const lastUsed = useLastUsedAccountId()
   const movements = useMovements(month)
   const editing = params.id !== undefined
   const movement = editing ? movements.data?.find((m) => m.id === params.id) : undefined
 
   const title = editing ? 'Editar movimiento' : 'Nuevo movimiento'
-  const loading = categories.isPending || (editing && movements.isPending)
-  const error = categories.error ?? (editing ? movements.error : null)
+  const loading =
+    categories.isPending ||
+    accounts.isPending ||
+    (editing ? movements.isPending : lastUsed.isPending)
+  // Accounts' error only without data: a failed refetch keeps the form and what was typed
+  const error =
+    categories.error ??
+    (accounts.data ? null : accounts.error) ??
+    (editing ? movements.error : null)
+  const noAccounts = !editing && !accounts.data?.some((a) => !a.archived)
 
   return (
     <Screen>
@@ -56,6 +69,7 @@ export function MovementScreen() {
             variant="tonal"
             onPress={() => {
               void categories.refetch()
+              void accounts.refetch()
               if (editing) void movements.refetch()
             }}
           />
@@ -64,15 +78,32 @@ export function MovementScreen() {
         <AppText muted style={styles.state}>
           No encontramos ese movimiento. Puede que se haya eliminado.
         </AppText>
+      ) : noAccounts ? (
+        <AppText muted style={styles.state}>
+          Creá una cuenta desde la web: cada movimiento sale de una o entra a una.
+        </AppText>
       ) : (
-        <Editor categories={categories.data ?? []} movement={movement} />
+        <Editor
+          categories={categories.data ?? []}
+          accounts={accounts.data ?? []}
+          // If the last used account can't be loaded, start with the first one
+          defaultAccountId={defaultAccountId(accounts.data ?? [], lastUsed.data ?? null)}
+          movement={movement}
+        />
       )}
     </Screen>
   )
 }
 
-function Editor({ categories, movement }: { categories: Category[]; movement?: Movement }) {
-  const [initial] = useState(() => initialValues(movement))
+type EditorProps = {
+  categories: Category[]
+  accounts: Account[]
+  defaultAccountId: string
+  movement?: Movement
+}
+
+function Editor({ categories, accounts, defaultAccountId, movement }: EditorProps) {
+  const [initial] = useState(() => initialValues(accounts, defaultAccountId, movement))
   const [values, setValues] = useState(initial)
   const [done, setDone] = useState(false)
   const create = useCreateMovement()
@@ -132,6 +163,7 @@ function Editor({ categories, movement }: { categories: Category[]; movement?: M
     >
       <MovementForm
         categories={categories}
+        accounts={accounts}
         movement={movement}
         values={values}
         onValuesChange={setValues}

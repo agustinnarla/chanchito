@@ -12,7 +12,11 @@ jest.mock('@/lib/supabase', () => ({
 
 jest.mock('@/data/api', () => {
   const { fakeData } = jest.requireActual('@/test/fake-data')
-  return { categoriesApi: fakeData.categoriesApi, movementsApi: fakeData.movementsApi }
+  return {
+    accountsApi: fakeData.accountsApi,
+    categoriesApi: fakeData.categoriesApi,
+    movementsApi: fakeData.movementsApi,
+  }
 })
 
 // No retries in tests: a failing request shows its error right away.

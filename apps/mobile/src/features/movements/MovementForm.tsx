@@ -1,11 +1,12 @@
 import {
   formatAmountForInput,
   parseMovementForm,
+  sortAccounts,
   sortCategories,
   todayIso,
+  type Account,
   type Category,
   type CategoryKind,
-  type Currency,
   type Movement,
   type MovementFormErrors,
   type MovementFormValues,
@@ -13,6 +14,7 @@ import {
 } from '@chanchito/core'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { AccountPicker } from '@/components/AccountPicker'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
 import { CategoryPicker } from '@/components/CategoryPicker'
@@ -27,26 +29,37 @@ const KIND_OPTIONS = [
   { value: 'income', label: 'Ingreso' },
 ] as const satisfies readonly { value: CategoryKind; label: string }[]
 
-const CURRENCY_OPTIONS = [
-  { value: 'ARS', label: 'ARS' },
-  { value: 'USD', label: 'USD' },
-] as const satisfies readonly { value: Currency; label: string }[]
-
-export function initialValues(movement?: Movement): MovementFormValues {
+/** Starts with `defaultAccountId` for a new movement (spec 015), or with the movement's data. */
+export function initialValues(
+  accounts: readonly Account[],
+  defaultAccountId: string,
+  movement?: Movement,
+): MovementFormValues {
   if (!movement) {
-    return { amount: '', currency: 'ARS', occurredOn: todayIso(), categoryId: '', description: '' }
+    const account = accounts.find((a) => a.id === defaultAccountId)
+    return {
+      amount: '',
+      currency: account?.currency ?? 'ARS',
+      occurredOn: todayIso(),
+      categoryId: '',
+      accountId: account?.id ?? '',
+      description: '',
+    }
   }
   return {
     amount: formatAmountForInput(movement.amount.amount),
     currency: movement.amount.currency,
     occurredOn: movement.occurredOn,
     categoryId: movement.category.id,
+    accountId: movement.account.id,
     description: movement.description ?? '',
   }
 }
 
 type Props = {
   categories: Category[]
+  /** Every account; archived ones are only offered if the movement already has it. */
+  accounts: Account[]
   /** Movement being edited; undefined for a new one. */
   movement?: Movement
   values: MovementFormValues
@@ -62,6 +75,7 @@ type Props = {
 /** The movement's fields, with the same defaults and rules as the web (spec 003). */
 export function MovementForm({
   categories,
+  accounts,
   movement,
   values,
   onValuesChange,
@@ -75,6 +89,11 @@ export function MovementForm({
   const [kind, setKind] = useState<CategoryKind>(movement?.category.kind ?? 'expense')
   const [errors, setErrors] = useState<MovementFormErrors>({})
 
+  // Active accounts, plus the movement's own account if it was archived
+  const accountOptions = sortAccounts(
+    accounts.filter((a) => !a.archived || a.id === movement?.account.id),
+  )
+
   // Active categories of the chosen kind, plus the movement's own category if it was archived.
   const options = sortCategories(
     categories.filter((c) => c.kind === kind && (!c.archived || c.id === movement?.category.id)),
@@ -83,6 +102,12 @@ export function MovementForm({
   function update<K extends keyof MovementFormValues>(field: K, value: MovementFormValues[K]) {
     onValuesChange({ ...values, [field]: value })
     setErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  function changeAccount(accountId: string) {
+    const account = accounts.find((a) => a.id === accountId)
+    onValuesChange({ ...values, accountId, currency: account?.currency ?? values.currency })
+    setErrors((current) => ({ ...current, accountId: undefined, amount: undefined }))
   }
 
   function changeKind(next: CategoryKind) {
@@ -104,25 +129,25 @@ export function MovementForm({
     <View style={styles.form}>
       <Segmented label="Tipo" options={KIND_OPTIONS} value={kind} onChange={changeKind} />
 
-      <View style={styles.amountRow}>
-        <View style={styles.fill}>
-          <TextField
-            label="Monto"
-            placeholder="0,00"
-            keyboardType="decimal-pad"
-            value={values.amount}
-            onChangeText={(amount) => update('amount', amount)}
-            error={errors.amount}
-          />
-        </View>
-        <View style={styles.currency}>
-          <Segmented
-            label="Moneda"
-            options={CURRENCY_OPTIONS}
-            value={values.currency}
-            onChange={(currency) => update('currency', currency)}
-          />
-        </View>
+      <TextField
+        label="Monto"
+        placeholder={values.currency === 'USD' ? 'US$ 0,00' : '$ 0,00'}
+        keyboardType="decimal-pad"
+        value={values.amount}
+        onChangeText={(amount) => update('amount', amount)}
+        error={errors.amount}
+      />
+
+      <View style={styles.section}>
+        <AppText size="caption" weight="medium" muted>
+          Cuenta
+        </AppText>
+        <AccountPicker
+          accounts={accountOptions}
+          value={values.accountId}
+          onChange={changeAccount}
+          error={errors.accountId}
+        />
       </View>
 
       <View style={styles.section}>
@@ -197,8 +222,6 @@ export function MovementForm({
 const styles = StyleSheet.create({
   form: { gap: 20 },
   fill: { flex: 1 },
-  amountRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  currency: { paddingBottom: 6 },
   section: { gap: 8 },
   empty: { borderRadius: 18, padding: 16 },
   alert: {

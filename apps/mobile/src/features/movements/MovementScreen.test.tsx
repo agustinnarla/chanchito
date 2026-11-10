@@ -13,6 +13,10 @@ const seed: FakeDataSeed = {
     { name: 'Gimnasio', kind: 'expense', archived: true },
     { name: 'Sueldo', kind: 'income', emoji: 'briefcase' },
   ],
+  accounts: [
+    { name: 'Dólares', currency: 'USD' },
+    { name: 'Vieja', archived: true },
+  ],
   movements: [
     { category: 'Supermercado', amount: 50000, occurredOn: '2026-10-07', description: 'Coto' },
   ],
@@ -54,11 +58,11 @@ async function openMovement(name: RegExp) {
 }
 
 describe('new movement', () => {
-  it('starts as an expense in pesos dated today', async () => {
+  it("starts as an expense in the last movement's account, dated today", async () => {
     await openNewMovement()
 
     expect(screen.getByRole('radio', { name: 'Gasto' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'ARS' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Cuenta en pesos, en pesos' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Fecha: 15/10/2026' })).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeOnTheScreen()
   })
@@ -81,16 +85,44 @@ describe('new movement', () => {
     })
   })
 
-  it('saves income in dollars', async () => {
+  it('offers the active accounts, alphabetically, instead of a currency choice', async () => {
+    await openNewMovement()
+
+    expect(
+      screen
+        .getAllByRole('radio')
+        .map((radio) => radio.props.accessibilityLabel as string)
+        .filter((name) => name.includes(', en ')),
+    ).toEqual(['Cuenta en pesos, en pesos', 'Dólares, en dólares'])
+    expect(screen.queryByRole('radiogroup', { name: 'Moneda' })).not.toBeOnTheScreen()
+  })
+
+  it('says to create an account on the web when there are no active ones', async () => {
+    fakeData.reset({ ...seed, movements: [], accounts: [{ name: 'Vieja', archived: true }] })
+    await openNewMovement()
+
+    expect(
+      await screen.findByText(
+        'Creá una cuenta desde la web: cada movimiento sale de una o entra a una.',
+      ),
+    ).toBeOnTheScreen()
+    expect(screen.queryByLabelText('Monto')).not.toBeOnTheScreen()
+  })
+
+  it('saves income in a dollar account, in dollars', async () => {
     await openNewMovement()
 
     await userEvent.press(screen.getByRole('radio', { name: 'Ingreso' }))
     await userEvent.type(screen.getByLabelText('Monto'), '100')
-    await userEvent.press(screen.getByRole('radio', { name: 'USD' }))
+    await userEvent.press(screen.getByRole('radio', { name: 'Dólares, en dólares' }))
     await userEvent.press(screen.getByRole('radio', { name: 'Sueldo' }))
     await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
 
     expect(await screen.findByText('+US$ 100,00')).toBeOnTheScreen()
+    expect(fakeData.movements().at(-1)).toMatchObject({
+      amount: { amount: 10000, currency: 'USD' },
+      account: { name: 'Dólares' },
+    })
   })
 
   it.each([
@@ -132,12 +164,13 @@ describe('new movement', () => {
 
   it("offers only the chosen kind's active categories", async () => {
     await openNewMovement()
-    const OTHER_CHOICES = ['Gasto', 'Ingreso', 'ARS', 'USD']
+    const OTHER_CHOICES = ['Gasto', 'Ingreso']
     const categories = () =>
       screen
         .getAllByRole('radio')
-        .map((radio) => radio.props.accessibilityLabel)
-        .filter((name) => !OTHER_CHOICES.includes(name))
+        .map((radio) => radio.props.accessibilityLabel as string)
+        // Leave out the kind and the accounts ("Dólares, en dólares")
+        .filter((name) => !OTHER_CHOICES.includes(name) && !name.includes(', en '))
 
     expect(categories()).toEqual(['Farmacia', 'Supermercado'])
 
@@ -149,7 +182,10 @@ describe('new movement', () => {
   })
 
   it('says when there are no categories of the kind', async () => {
-    fakeData.reset({ categories: [{ name: 'Supermercado', kind: 'expense' }] })
+    fakeData.reset({
+      categories: [{ name: 'Supermercado', kind: 'expense' }],
+      accounts: [{ name: 'Efectivo' }],
+    })
     await openNewMovement()
 
     await userEvent.press(screen.getByRole('radio', { name: 'Ingreso' }))
