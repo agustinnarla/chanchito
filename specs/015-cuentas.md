@@ -1,6 +1,6 @@
 # 015 — Cuentas
 
-**Estado:** en curso
+**Estado:** hecha
 
 ## Objetivo
 
@@ -181,53 +181,53 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 
 ### Base
 
-- [ ] Dado otro usuario, cuando intenta leer, crear, editar o borrar mis cuentas o transferencias, entonces no puede; y sin sesión tampoco
-- [ ] Dado una cuenta en pesos, cuando intento guardar un movimiento en dólares con esa cuenta, entonces la base lo rechaza
-- [ ] Dado una cuenta de otro usuario, cuando intento usarla en un movimiento o en una transferencia mía, entonces la base lo rechaza
-- [ ] Dado dos cuentas de distinta moneda, cuando intento transferir entre ellas, entonces la base lo rechaza
-- [ ] Cuando intento transferir de una cuenta a sí misma, entonces la base lo rechaza
-- [ ] Dado "Banco" en pesos, cuando creo "banco" en pesos, entonces se rechaza; y "Banco" en dólares se acepta
-- [ ] Cuando intento cambiar la moneda de una cuenta, entonces la base lo rechaza
-- [ ] Dado una cuenta con movimientos o transferencias, cuando intento borrarla, entonces la base lo rechaza
-- [ ] Dado un usuario con movimientos en ARS y en USD antes de la migración, cuando se aplica, entonces tiene "Cuenta en pesos" y "Cuenta en dólares" con saldo inicial 0, y cada movimiento quedó en la de su moneda
+- [x] Dado otro usuario, cuando intenta leer, crear, editar o borrar mis cuentas o transferencias, entonces no puede; y sin sesión tampoco
+- [x] Dado una cuenta en pesos, cuando intento guardar un movimiento en dólares con esa cuenta, entonces la base lo rechaza
+- [x] Dado una cuenta de otro usuario, cuando intento usarla en un movimiento o en una transferencia mía, entonces la base lo rechaza
+- [x] Dado dos cuentas de distinta moneda, cuando intento transferir entre ellas, entonces la base lo rechaza
+- [x] Cuando intento transferir de una cuenta a sí misma, entonces la base lo rechaza
+- [x] Dado "Banco" en pesos, cuando creo "banco" en pesos, entonces se rechaza; y "Banco" en dólares se acepta
+- [x] Cuando intento cambiar la moneda de una cuenta, entonces la base lo rechaza
+- [x] Dado una cuenta con movimientos o transferencias, cuando intento borrarla, entonces la base lo rechaza
+- [x] Dado un usuario con movimientos en ARS y en USD antes de la migración, cuando se aplica, entonces tiene "Cuenta en pesos" y "Cuenta en dólares" con saldo inicial 0, y cada movimiento quedó en la de su moneda
 
 ### Saldo (`core`)
 
-- [ ] Dado saldo inicial $ 1.000, un ingreso de $ 500 y un gasto de $ 200, entonces el saldo es $ 1.300
-- [ ] Dado una transferencia de $ 300 de A a B, entonces el saldo de A baja $ 300, el de B sube $ 300 y la suma de ambos no cambia
-- [ ] Dado un movimiento con fecha de mañana, entonces no cuenta en el saldo de hoy
-- [ ] Dado una cuenta con saldo $ 1.300, cuando la ajusto a $ 1.000, entonces su saldo inicial baja $ 300 y el saldo de hoy es $ 1.000
-- [ ] Los movimientos y transferencias de otras cuentas no cambian el saldo
+- [x] Dado saldo inicial $ 1.000, un ingreso de $ 500 y un gasto de $ 200, entonces el saldo es $ 1.300
+- [x] Dado una transferencia de $ 300 de A a B, entonces el saldo de A baja $ 300, el de B sube $ 300 y la suma de ambos no cambia
+- [x] Dado un movimiento con fecha de mañana, entonces no cuenta en el saldo de hoy
+- [x] Dado una cuenta con saldo $ 1.300, cuando la ajusto a $ 1.000, entonces su saldo inicial baja $ 300 y el saldo de hoy es $ 1.000
+- [x] Los movimientos y transferencias de otras cuentas no cambian el saldo
 
 ### Pantalla de cuentas (web)
 
-- [ ] Dado cuentas en pesos y en dólares, cuando abro `/cuentas`, entonces las veo en dos grupos, en orden alfabético, con su saldo y el total de cada grupo
-- [ ] Cuando creo "Mercado Pago" en pesos con $ 25.000 hoy, entonces aparece con saldo $ 25.000
-- [ ] Cuando dejo el nombre vacío o repetido, entonces veo el error en español
-- [ ] Dado una cuenta sin movimientos, cuando la elimino y confirmo, entonces desaparece
-- [ ] Dado una cuenta con movimientos, cuando la elimino y confirmo, entonces pasa a Archivadas, no aparece en el formulario de movimiento y la puedo restaurar
-- [ ] Dado una cuenta con saldo negativo, entonces el saldo se ve en rojo
+- [x] Dado cuentas en pesos y en dólares, cuando abro `/cuentas`, entonces las veo en dos grupos, en orden alfabético, con su saldo y el total de cada grupo
+- [x] Cuando creo "Mercado Pago" en pesos con $ 25.000 hoy, entonces aparece con saldo $ 25.000
+- [x] Cuando dejo el nombre vacío o repetido, entonces veo el error en español
+- [x] Dado una cuenta sin movimientos, cuando la elimino y confirmo, entonces desaparece
+- [x] Dado una cuenta con movimientos, cuando la elimino y confirmo, entonces pasa a Archivadas, no aparece en el formulario de movimiento y la puedo restaurar
+- [x] Dado una cuenta con saldo negativo, entonces el saldo se ve en rojo
 
 ### Movimientos (web)
 
-- [ ] Cuando abro Nuevo movimiento, entonces elijo la cuenta en lugar de la moneda, y viene elegida la del último movimiento
-- [ ] Cuando elijo una cuenta en dólares, entonces el monto se carga en dólares
-- [ ] Dado que no tengo cuentas activas, cuando abro Nuevo movimiento, entonces veo "Primero creá una cuenta" con un enlace a Cuentas
-- [ ] Dado dos cuentas, cuando filtro por "Efectivo", entonces veo solo sus movimientos y sus transferencias con signo
-- [ ] Dado una sola cuenta, entonces las filas no muestran la cuenta
+- [x] Cuando abro Nuevo movimiento, entonces elijo la cuenta en lugar de la moneda, y viene elegida la del último movimiento
+- [x] Cuando elijo una cuenta en dólares, entonces el monto se carga en dólares
+- [x] Dado que no tengo cuentas activas, cuando abro Nuevo movimiento, entonces veo "Primero creá una cuenta" con un enlace a Cuentas
+- [x] Dado dos cuentas, cuando filtro por "Efectivo", entonces veo solo sus movimientos y sus transferencias con signo
+- [x] Dado una sola cuenta, entonces las filas no muestran la cuenta
 
 ### Transferencias (web)
 
-- [ ] Cuando transfiero $ 10.000 de Banco a Efectivo, entonces aparece en Movimientos como "Transferencia · Banco → Efectivo", y Ingresos, Gastos y Te queda del mes no cambian
-- [ ] Cuando elijo "desde" una cuenta en pesos, entonces "hacia" solo ofrece otras cuentas en pesos
-- [ ] Dado una sola cuenta en pesos, cuando quiero transferir desde ella, entonces veo "Necesitás otra cuenta en pesos para transferir."
-- [ ] Puedo editar y eliminar una transferencia desde su menú ⋮
-- [ ] Cuando filtro por tipo "Transferencias", entonces solo veo transferencias; y al filtrar por categoría no aparecen
+- [x] Cuando transfiero $ 10.000 de Banco a Efectivo, entonces aparece en Movimientos como "Transferencia · Banco → Efectivo", y Ingresos, Gastos y Te queda del mes no cambian
+- [x] Cuando elijo "desde" una cuenta en pesos, entonces "hacia" solo ofrece otras cuentas en pesos
+- [x] Dado una sola cuenta en pesos, cuando quiero transferir desde ella, entonces veo "Necesitás otra cuenta en pesos para transferir."
+- [x] Puedo editar y eliminar una transferencia desde su menú ⋮
+- [x] Cuando filtro por tipo "Transferencias", entonces solo veo transferencias; y al filtrar por categoría no aparecen
 
 ### Mobile
 
-- [ ] Cuando cargo un movimiento, entonces elijo la cuenta en lugar de la moneda, con la del último movimiento por defecto
-- [ ] Dado que no tengo cuentas activas, cuando abro el formulario, entonces veo "Creá una cuenta desde la web"
+- [x] Cuando cargo un movimiento, entonces elijo la cuenta en lugar de la moneda, con la del último movimiento por defecto
+- [x] Dado que no tengo cuentas activas, cuando abro el formulario, entonces veo "Creá una cuenta desde la web"
 
 ## Casos borde
 
@@ -252,7 +252,8 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
 - [x] mobile: cuenta en el formulario de movimiento
 - [x] ADR 0002: moneda por cuenta y transferencias de la misma moneda
-- [ ] Spec 015 hecha
+- [x] PR a `develop`
+- [x] Spec 015 hecha
 
 ## Decisiones y notas
 
@@ -270,4 +271,5 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - **Guardar un movimiento o una transferencia vuelve a pedir solo los saldos y la última cuenta usada**, no la lista de cuentas: sin conexión, ese pedido fallaba y el error reemplazaba el formulario, perdiendo lo escrito.
 - **Saldos con muchos movimientos:** `listAccountFlows` pide los movimientos y transferencias de a páginas de 1000 (el `max_rows` de PostgREST), para no cortar ninguno.
 - **Migración de lo existente:** no tiene test automático, porque los tests corren con todas las migraciones ya aplicadas. Se verifica a mano con una base que tenga movimientos en pesos y en dólares antes de la migración.
-- **Pendiente de verificar con Docker:** los tests de base (`pnpm test:db`) y `database.types.ts`, que se escribió a mano porque esta máquina no tenía Docker; hay que regenerarlo con `pnpm db:types` y confirmar que no cambia.
+- **Verificado con Docker:** `pnpm test:db` pasa y `database.types.ts`, escrito a mano, coincide con el que genera `pnpm db:types`. La migración de lo existente se probó a mano con usuarios con movimientos en pesos y en dólares, solo en pesos y sin movimientos.
+- **Migraciones en la nube antes del merge:** se aplicaron con `supabase db push` el 10/11/2026 porque la web local apunta a la base de la nube. La app de Android anterior a esta spec no puede cargar movimientos (no manda la cuenta): hay que instalar el APK nuevo.
