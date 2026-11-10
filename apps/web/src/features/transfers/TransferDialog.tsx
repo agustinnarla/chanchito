@@ -66,7 +66,8 @@ function TransferDialogBody({ transfer, onDone }: { transfer?: Transfer; onDone:
       </Loading>
     )
   }
-  if (accounts.isError) {
+  // Only without data: a failed refetch keeps the form and what was typed
+  if (!accounts.data) {
     return (
       <p role="alert" className="text-destructive">
         No se pudieron cargar las cuentas.

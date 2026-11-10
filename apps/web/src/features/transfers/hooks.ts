@@ -21,7 +21,7 @@ function useInvalidateTransfers() {
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.transfers }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.accounts }),
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.accounts, 'flows'] }),
     ])
 }
 

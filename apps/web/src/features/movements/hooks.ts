@@ -16,15 +16,16 @@ export function useMovements(month: Month) {
 }
 
 /**
- * Mutations refetch every month's movements when they finish, whether they worked or not, and the
- * accounts: their balances and the last used one change with them.
+ * Mutations refetch every month's movements when they finish, whether they worked or not, and
+ * what changes with them: the accounts' balances and the last used one (not the accounts list).
  */
 function useInvalidateMovements() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.movements }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.accounts }),
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.accounts, 'flows'] }),
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.accounts, 'last-used'] }),
     ])
 }
 
