@@ -18,7 +18,7 @@ Una spec por feature, en orden. Copiar `_template.md` para crear una nueva.
 | 012 | [Lo apartado](012-apartado.md)                          | hecha    |
 | 013 | [Presupuestos semanales](013-presupuestos-semanales.md) | hecha    |
 | 014 | [App mobile](014-app-mobile.md)                         | hecha    |
-| 015 | [Cuentas](015-cuentas.md)                               | aprobada |
+| 015 | [Cuentas](015-cuentas.md)                               | en curso |
 
 ## Ideas para después del MVP
 

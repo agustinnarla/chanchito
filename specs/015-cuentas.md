@@ -1,6 +1,6 @@
 # 015 — Cuentas
 
-**Estado:** aprobada
+**Estado:** en curso
 
 ## Objetivo
 
@@ -251,7 +251,7 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] web: cuenta en el formulario y en la lista de movimientos, y filtro por cuenta
 - [x] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
 - [x] mobile: cuenta en el formulario de movimiento
-- [ ] ADR 0002: moneda por cuenta y transferencias de la misma moneda
+- [x] ADR 0002: moneda por cuenta y transferencias de la misma moneda
 - [ ] Spec 015 hecha
 
 ## Decisiones y notas
@@ -261,3 +261,13 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - **Saldo inicial guardado y "Ajustar saldo":** el saldo de hoy se calcula; ajustar recalcula el saldo inicial en vez de crear un movimiento de ajuste que ensuciaría el balance del mes.
 - **Se mantiene `movements.currency`:** con la FK compuesta no puede quedar distinta de la de la cuenta, y Balance, Presupuestos y los filtros no cambian.
 - **Pendiente para revisar:** los aportes a metas y las compras de bitcoin no salen de ninguna cuenta, así que si la plata del ahorro salió del banco, el saldo del banco no lo refleja. Se puede sumar en una spec posterior.
+
+### Durante la implementación
+
+- **"Ajustar saldo" es el campo "Saldo de hoy" del diálogo de editar cuenta:** viene con el saldo actual y, si se cambia, se recalcula el saldo inicial. Al crear, el campo es "¿Cuánto tenés hoy?".
+- **El filtro por cuenta solo aparece con más de una cuenta**, igual que la cuenta en las filas: con una sola no filtra nada.
+- **Selector de cuenta:** en la web es un desplegable agrupado por moneda (Pesos, Dólares); en mobile, chips con el emoji, el nombre y el símbolo de la moneda.
+- **Guardar un movimiento o una transferencia vuelve a pedir solo los saldos y la última cuenta usada**, no la lista de cuentas: sin conexión, ese pedido fallaba y el error reemplazaba el formulario, perdiendo lo escrito.
+- **Saldos con muchos movimientos:** `listAccountFlows` pide los movimientos y transferencias de a páginas de 1000 (el `max_rows` de PostgREST), para no cortar ninguno.
+- **Migración de lo existente:** no tiene test automático, porque los tests corren con todas las migraciones ya aplicadas. Se verifica a mano con una base que tenga movimientos en pesos y en dólares antes de la migración.
+- **Pendiente de verificar con Docker:** los tests de base (`pnpm test:db`) y `database.types.ts`, que se escribió a mano porque esta máquina no tenía Docker; hay que regenerarlo con `pnpm db:types` y confirmar que no cambia.
