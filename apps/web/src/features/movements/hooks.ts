@@ -15,10 +15,17 @@ export function useMovements(month: Month) {
   return useQuery({ ...movementsQuery(month), select: sortMovements })
 }
 
-/** Mutations refetch every month's movements when they finish, whether they worked or not. */
+/**
+ * Mutations refetch every month's movements when they finish, whether they worked or not, and the
+ * accounts: their balances and the last used one change with them.
+ */
 function useInvalidateMovements() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: queryKeys.movements })
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.movements }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.accounts }),
+    ])
 }
 
 export function useCreateMovement() {

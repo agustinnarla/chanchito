@@ -6,6 +6,7 @@ import {
   AccountInputSchema,
   AccountNameSchema,
   defaultAccountId,
+  formatBalanceForInput,
   groupAccountsByCurrency,
   initialBalanceFor,
   parseAccountForm,
@@ -243,6 +244,15 @@ describe('parseBalanceInput', () => {
   it('returns the error message for invalid amounts', () => {
     expect(parseBalanceInput('abc', 'ARS')).toBe('El monto no es válido. Usá el formato 1.234,56.')
     expect(parseBalanceInput('--5', 'ARS')).toBe('El monto no es válido. Usá el formato 1.234,56.')
+  })
+})
+
+describe('formatBalanceForInput', () => {
+  it('writes the balance so parseBalanceInput reads it back', () => {
+    for (const cents of [0, 2500000, -123450, 5]) {
+      expect(parseBalanceInput(formatBalanceForInput(cents), 'ARS')).toEqual(ars(cents))
+    }
+    expect(formatBalanceForInput(-123450)).toBe('-1234,50')
   })
 })
 

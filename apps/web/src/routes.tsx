@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { Layout } from './components/Layout'
+import { AccountsPage } from './features/accounts/AccountsPage'
 import { BalancePage } from './features/balance/BalancePage'
 import { BudgetsPage } from './features/budgets/BudgetsPage'
 import { CategoriesPage } from './features/categories/CategoriesPage'
@@ -23,6 +24,7 @@ export const routes: RouteObject[] = [
           { path: 'balance', element: <BalancePage /> },
           { path: 'presupuestos', element: <BudgetsPage /> },
           { path: 'ahorros', element: <SavingsPage /> },
+          { path: 'cuentas', element: <AccountsPage /> },
           { path: 'categorias', element: <CategoriesPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

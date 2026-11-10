@@ -25,11 +25,12 @@ const NAV_ITEMS: readonly { to: string; label: string; icon: IconName }[] = [
   { to: '/balance', label: 'Balance', icon: 'bar_chart' },
   { to: '/presupuestos', label: 'Presupuestos', icon: 'donut_large' },
   { to: '/ahorros', label: 'Ahorros', icon: 'savings' },
+  { to: '/cuentas', label: 'Cuentas', icon: 'account_balance_wallet' },
   { to: '/categorias', label: 'Categorías', icon: 'sell' },
 ]
 
 /** On phones, five tabs fit: these sections go under "Más" (spec 009). */
-const MORE_PATHS = ['/presupuestos', '/categorias']
+const MORE_PATHS = ['/presupuestos', '/cuentas', '/categorias']
 
 const LOGO = `${import.meta.env.BASE_URL}brand/chanchito.webp`
 

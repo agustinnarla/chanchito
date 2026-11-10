@@ -1,4 +1,5 @@
-import { MoneyError, parseMoney, type Currency, type Money } from '../money'
+import { formatAmountForInput, MoneyError, parseMoney, type Currency, type Money } from '../money'
+import type { CategoryEmoji } from '../categories/emojis'
 import { AccountEmojiSchema, AccountNameSchema } from './schema'
 
 /** Raw values as typed in the account form. `balance` is how much there is today. */
@@ -11,12 +12,22 @@ export type AccountFormValues = {
 
 export type AccountFormErrors = Partial<Record<keyof AccountFormValues, string>>
 
-export type AccountFormData = { name: string; emoji: string; currency: Currency; balance: Money }
+export type AccountFormData = {
+  name: string
+  emoji: CategoryEmoji
+  currency: Currency
+  balance: Money
+}
 
 export type AccountFormResult =
   { ok: true; data: AccountFormData } | { ok: false; errors: AccountFormErrors }
 
 const MINUS = /^[-−]/
+
+/** A balance as editable text, with a minus sign when negative: "-1234,5" is read back as is. */
+export function formatBalanceForInput(cents: number): string {
+  return cents < 0 ? `-${formatAmountForInput(-cents)}` : formatAmountForInput(cents)
+}
 
 /**
  * Parses a balance typed in a form: empty means zero, and it may be negative (an overdraft).
