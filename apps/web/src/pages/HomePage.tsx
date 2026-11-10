@@ -235,7 +235,8 @@ export function HomePage() {
                         </>
                       }
                     />
-                  ) : (
+                  ) : entry.kind === 'transfer' ? null : (
+                    // Inicio doesn't load transfers (spec 015); this only narrows the type
                     <SetAsideItem
                       key={entryKey(entry)}
                       entry={entry}

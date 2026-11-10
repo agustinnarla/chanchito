@@ -16,6 +16,11 @@ vi.mock(
   async () => (await import('@/test/fake-db')).fakeDb.movementsApi,
 )
 vi.mock('./api', async () => (await import('@/test/fake-db')).fakeDb.budgetsApi)
+vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 const seed: FakeSeed = {
   categories: [

@@ -1,6 +1,7 @@
 import type { BudgetInput, Category } from '@chanchito/core'
 import type { TestCredentials } from '@chanchito/supabase/testing'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createAccount } from '@/features/accounts/api'
 import { createCategory, deleteCategory } from '@/features/categories/api'
 import { createMovement } from '@/features/movements/api'
 import { supabase } from '@/lib/supabase'
@@ -120,8 +121,15 @@ describe('listBudgets', () => {
 
   it('shows when the category was archived', async () => {
     await createBudget(input())
+    const account = await createAccount({
+      name: 'Efectivo',
+      emoji: 'money_bag',
+      currency: 'ARS',
+      initialBalance: { amount: 0, currency: 'ARS' },
+    })
     await createMovement({
       categoryId: supermercado.id,
+      accountId: account.id,
       amount: { amount: 100, currency: 'ARS' },
       occurredOn: '2026-10-07',
       description: null,

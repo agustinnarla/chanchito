@@ -38,6 +38,7 @@ describe('Layout', () => {
       'Balance',
       'Presupuestos',
       'Ahorros',
+      'Cuentas',
       'Categorías',
     ])
   })

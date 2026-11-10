@@ -17,6 +17,7 @@ import { Shaped } from '@/components/Shaped'
 import { Loading, SkeletonRows } from '@/components/Skeleton'
 import { StaggerList } from '@/components/StaggerList'
 import { Button } from '@/components/ui/button'
+import { TransferDialog } from '@/features/transfers/TransferDialog'
 import { cn } from '@/lib/utils'
 import { AccountDialog } from './AccountDialog'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
@@ -30,6 +31,7 @@ export function AccountsPage() {
   const accounts = useAccounts()
   const flows = useAccountFlows()
   const [creating, setCreating] = useState(false)
+  const [transferring, setTransferring] = useState(false)
   const [editing, setEditing] = useState<Account | null>(null)
   const [deleting, setDeleting] = useState<Account | null>(null)
 
@@ -44,10 +46,16 @@ export function AccountsPage() {
     <div className="space-y-4">
       <Panel className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Cuentas</h1>
-        <Button variant="secondary" onClick={() => setCreating(true)}>
-          <Icon name="add" className="size-5" />
-          Nueva cuenta
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => setTransferring(true)}>
+            <Icon name="swap_horiz" className="size-5" />
+            Transferir
+          </Button>
+          <Button variant="secondary" onClick={() => setCreating(true)}>
+            <Icon name="add" className="size-5" />
+            Nueva cuenta
+          </Button>
+        </div>
       </Panel>
 
       {accounts.isPending ? (
@@ -104,6 +112,7 @@ export function AccountsPage() {
       )}
 
       <AccountDialog open={creating} onOpenChange={setCreating} />
+      <TransferDialog open={transferring} onOpenChange={setTransferring} />
       {editing && flows.data && (
         <AccountDialog
           open

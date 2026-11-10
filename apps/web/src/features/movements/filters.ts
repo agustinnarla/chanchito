@@ -1,7 +1,12 @@
-import type { Category, Currency, MovementFilters } from '@chanchito/core'
+import type { Account, Category, Currency, MovementFilters } from '@chanchito/core'
 
-/** Filter params in the URL, in Spanish: ?tipo=gasto&categoria=<id>&moneda=USD */
-export const FILTER_PARAMS = { kind: 'tipo', categoryId: 'categoria', currency: 'moneda' } as const
+/** Filter params in the URL, in Spanish: ?tipo=gasto&categoria=<id>&moneda=USD&cuenta=<id> */
+export const FILTER_PARAMS = {
+  kind: 'tipo',
+  categoryId: 'categoria',
+  currency: 'moneda',
+  accountId: 'cuenta',
+} as const
 
 type Kind = NonNullable<MovementFilters['kind']>
 
@@ -9,11 +14,16 @@ const KIND_PARAM: Record<Kind, string> = {
   expense: 'gasto',
   income: 'ingreso',
   'set-aside': 'ahorro',
+  transfer: 'transferencia',
 }
 const CURRENCIES: Currency[] = ['ARS', 'USD']
 
-/** Reads the filters from the URL, ignoring invalid values and unknown categories. */
-export function readFilters(params: URLSearchParams, categories: Category[]): MovementFilters {
+/** Reads the filters from the URL, ignoring invalid values and unknown categories or accounts. */
+export function readFilters(
+  params: URLSearchParams,
+  categories: Category[],
+  accounts: Account[] = [],
+): MovementFilters {
   const filters: MovementFilters = {}
 
   const kindParam = params.get(FILTER_PARAMS.kind)
@@ -27,6 +37,9 @@ export function readFilters(params: URLSearchParams, categories: Category[]): Mo
   const knownCurrency = CURRENCIES.find((c) => c === currency)
   if (knownCurrency) filters.currency = knownCurrency
 
+  const accountId = params.get(FILTER_PARAMS.accountId)
+  if (accountId && accounts.some((a) => a.id === accountId)) filters.accountId = accountId
+
   return filters
 }
 
@@ -39,6 +52,7 @@ export function writeFilters(params: URLSearchParams, filters: MovementFilters):
   set(FILTER_PARAMS.kind, filters.kind && KIND_PARAM[filters.kind])
   set(FILTER_PARAMS.categoryId, filters.categoryId)
   set(FILTER_PARAMS.currency, filters.currency)
+  set(FILTER_PARAMS.accountId, filters.accountId)
   return next
 }
 

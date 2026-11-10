@@ -248,8 +248,8 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] `data`: API de cuentas, con tests contra Supabase local y fake en memoria
 - [x] `data`: `account_id` en la API de movimientos y API de transferencias, con tests y fakes
 - [x] web: pantalla `/cuentas` (listado, crear, editar, ajustar saldo, archivar, eliminar y restaurar)
-- [ ] web: cuenta en el formulario y en la lista de movimientos, y filtro por cuenta
-- [ ] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
+- [x] web: cuenta en el formulario y en la lista de movimientos, y filtro por cuenta
+- [x] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
 - [ ] mobile: cuenta en el formulario de movimiento
 - [ ] ADR 0002: moneda por cuenta y transferencias de la misma moneda
 - [ ] Spec 015 hecha

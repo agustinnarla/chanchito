@@ -20,6 +20,11 @@ vi.mock(
   '@/features/investments/api',
   async () => (await import('@/test/fake-db')).fakeDb.investmentsApi,
 )
+vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 const seed: FakeSeed = {
   categories: [
@@ -88,6 +93,21 @@ describe('BalancePage', () => {
       Ingresos: 'US$ 100,00',
       Gastos: 'US$ 0,00',
       'Te queda': '+US$ 100,00',
+    })
+  })
+
+  it('leaves transfers between accounts out of the figures (spec 015)', async () => {
+    fakeDb.reset({
+      ...seed,
+      accounts: [{ name: 'Banco' }, { name: 'Efectivo' }],
+      transfers: [{ from: 'Banco', to: 'Efectivo', amount: 300000, occurredOn: '2026-10-10' }],
+    })
+    renderWithQuery(<BalancePage />, { route: '/balance?mes=2026-10' })
+
+    expect(await figures()).toEqual({
+      Ingresos: '$ 5.000,00',
+      Gastos: '$ 1.000,00',
+      'Te queda': '+$ 4.000,00',
     })
   })
 

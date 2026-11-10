@@ -1,4 +1,11 @@
-import { sortCategories, type Category, type Currency, type MovementFilters } from '@chanchito/core'
+import {
+  sortAccounts,
+  sortCategories,
+  type Account,
+  type Category,
+  type Currency,
+  type MovementFilters,
+} from '@chanchito/core'
 import { useId, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { Segmented } from '@/components/Segmented'
@@ -9,6 +16,8 @@ import { hasFilters } from './filters'
 type Props = {
   filters: MovementFilters
   categories: Category[]
+  /** Accounts to filter by; empty (no filter) with a single account. */
+  accounts?: Account[]
   onChange: (filters: MovementFilters) => void
 }
 
@@ -19,9 +28,10 @@ const KIND_OPTIONS = [
   { value: 'expense', label: 'Gastos' },
   { value: 'income', label: 'Ingresos' },
   { value: 'set-aside', label: 'Ahorro e inversión' },
+  { value: 'transfer', label: 'Transferencias' },
 ] as const satisfies readonly { value: KindOption; label: string }[]
 
-export function MovementFiltersBar({ filters, categories, onChange }: Props) {
+export function MovementFiltersBar({ filters, categories, accounts = [], onChange }: Props) {
   const id = useId()
   const isPhone = useMediaQuery(PHONE_QUERY)
   const options = sortCategories(
@@ -31,7 +41,7 @@ export function MovementFiltersBar({ filters, categories, onChange }: Props) {
   function changeKind(value: KindOption) {
     const kind = value === 'all' ? undefined : value
     const category = categories.find((c) => c.id === filters.categoryId)
-    // A category of the other kind would leave nothing to show; savings have no category.
+    // A category of the other kind would leave nothing to show; savings and transfers have none.
     const categoryId = category && kind && category.kind !== kind ? undefined : filters.categoryId
     onChange({ ...filters, kind, categoryId })
   }
@@ -39,7 +49,7 @@ export function MovementFiltersBar({ filters, categories, onChange }: Props) {
   return (
     <div role="group" aria-label="Filtros" className="flex flex-wrap items-center gap-2">
       {isPhone ? (
-        // Four options don't fit a phone's width: a select, like the other filters
+        // Five options don't fit a phone's width: a select, like the other filters
         <PillSelect label="Tipo" id={`${id}-kind`}>
           <select
             id={`${id}-kind`}
@@ -81,7 +91,7 @@ export function MovementFiltersBar({ filters, categories, onChange }: Props) {
           id={`${id}-category`}
           className={selectClassName}
           value={filters.categoryId ?? ''}
-          disabled={filters.kind === 'set-aside'}
+          disabled={filters.kind === 'set-aside' || filters.kind === 'transfer'}
           onChange={(event) =>
             onChange({ ...filters, categoryId: event.target.value || undefined })
           }
@@ -94,6 +104,25 @@ export function MovementFiltersBar({ filters, categories, onChange }: Props) {
           ))}
         </select>
       </PillSelect>
+      {accounts.length > 0 && (
+        <PillSelect label="Cuenta" id={`${id}-account`}>
+          <select
+            id={`${id}-account`}
+            className={selectClassName}
+            value={filters.accountId ?? ''}
+            onChange={(event) =>
+              onChange({ ...filters, accountId: event.target.value || undefined })
+            }
+          >
+            <option value="">Todas las cuentas</option>
+            {sortAccounts(accounts).map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.archived ? `${account.name} (archivada)` : account.name}
+              </option>
+            ))}
+          </select>
+        </PillSelect>
+      )}
       <Button variant="ghost" disabled={!hasFilters(filters)} onClick={() => onChange({})}>
         Limpiar filtros
       </Button>

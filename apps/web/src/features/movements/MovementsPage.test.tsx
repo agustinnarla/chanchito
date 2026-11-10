@@ -17,6 +17,11 @@ vi.mock(
   '@/features/investments/api',
   async () => (await import('@/test/fake-db')).fakeDb.investmentsApi,
 )
+vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 const seed: FakeSeed = {
   categories: [
@@ -65,9 +70,10 @@ describe('MovementsPage', () => {
     await screen.findByRole('region', { name: 'Movimientos de octubre 2026' })
     const items = rows()
     expect(items).toHaveLength(3)
-    expect(items[0]).toHaveTextContent('Salidas(archivada)Sin descripción-$ 5,00')
-    expect(items[1]).toHaveTextContent('SupermercadoCoto-$ 1.234,56')
-    expect(items[2]).toHaveTextContent('SueldoSin descripción+US$ 100,00')
+    // Two accounts (one per currency): each movement says which one it belongs to
+    expect(items[0]).toHaveTextContent('Salidas(archivada)Cuenta en pesos · Sin descripción-$ 5,00')
+    expect(items[1]).toHaveTextContent('SupermercadoCuenta en pesos · Coto-$ 1.234,56')
+    expect(items[2]).toHaveTextContent('SueldoCuenta en dólares · Sin descripción+US$ 100,00')
   })
 
   it('groups the movements by day', async () => {
@@ -185,7 +191,7 @@ describe('MovementsPage', () => {
 
       expect(within(dialog).getByRole('radio', { name: 'Gasto' })).toBeChecked()
       expect(within(dialog).getByLabelText('Monto')).toHaveValue('1234,56')
-      expect(within(dialog).getByRole('radio', { name: 'ARS' })).toBeChecked()
+      expect(within(dialog).getByLabelText('Cuenta')).toHaveDisplayValue('Cuenta en pesos')
       expect(within(dialog).getByLabelText('Fecha')).toHaveValue('2026-10-07')
       expect(within(dialog).getByRole('radio', { name: 'Supermercado' })).toBeChecked()
       expect(within(dialog).getByLabelText('Descripción (opcional)')).toHaveValue('Coto')
@@ -223,7 +229,9 @@ describe('MovementsPage', () => {
       await user.type(within(dialog).getByLabelText('Descripción (opcional)'), 'Cine')
       await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
 
-      await waitFor(() => expect(rows()[0]).toHaveTextContent('Salidas(archivada)Cine'))
+      await waitFor(() =>
+        expect(rows()[0]).toHaveTextContent('Salidas(archivada)Cuenta en pesos · Cine'),
+      )
     })
   })
 
@@ -423,12 +431,12 @@ describe('MovementsPage', () => {
 
       await vi.waitFor(() => expect(rows()).toHaveLength(6))
       expect(rows().map((li) => li.textContent)).toEqual([
-        'Salidas(archivada)Sin descripción-$ 5,00',
+        'Salidas(archivada)Cuenta en pesos · Sin descripción-$ 5,00',
         'Retiro · Celular nuevoMeta de ahorro+$ 10.000,00',
-        'SupermercadoCoto-$ 1.234,56',
+        'SupermercadoCuenta en pesos · Coto-$ 1.234,56',
         'Ahorro · Celular nuevoMeta de ahorro-$ 80.000,00',
         'Inversión · Bitcoin0,001 BTC en Binance-$ 132.000,00',
-        'SueldoSin descripción+US$ 100,00',
+        'SueldoCuenta en dólares · Sin descripción+US$ 100,00',
       ])
       expect(
         screen.getByRole('link', { name: 'Ver Ahorro · Celular nuevo en Ahorros' }),

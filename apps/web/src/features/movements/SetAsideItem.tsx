@@ -8,7 +8,7 @@ import { Shaped } from '@/components/Shaped'
 const COIN = `${import.meta.env.BASE_URL}mood/coin.webp`
 
 type Props = {
-  entry: Exclude<MonthEntry, { kind: 'movement' }>
+  entry: Extract<MonthEntry, { kind: 'saving' | 'investment' }>
   /** Secondary line, like the date; by default, what it is. */
   detail?: ReactNode
   /** The link to Ahorros; left out where rows have no actions (Inicio). */

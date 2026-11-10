@@ -6,6 +6,10 @@ import { renderWithQuery } from '@/test/render-with-query'
 import { AccountsPage } from './AccountsPage'
 
 vi.mock('./api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 function group(name: 'Pesos' | 'Dólares' | 'Archivadas') {
   return screen.getByRole('region', { name })
@@ -211,7 +215,7 @@ describe('AccountsPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
 
       const row = await screen.findByRole('button', { name: 'Editar Banco' })
-    expect(await within(row).findByText('-$ 500,00')).toHaveClass('text-destructive')
+      expect(await within(row).findByText('-$ 500,00')).toHaveClass('text-destructive')
     })
   })
 

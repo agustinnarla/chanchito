@@ -20,6 +20,11 @@ vi.mock(
   async () => (await import('@/test/fake-db')).fakeDb.investmentsApi,
 )
 vi.mock('@/features/budgets/api', async () => (await import('@/test/fake-db')).fakeDb.budgetsApi)
+vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 const seed: FakeSeed = {
   categories: [
@@ -179,7 +184,8 @@ describe('HomePage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Nuevo movimiento' }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText('Monto'), '500')
+    await user.type(await within(dialog).findByLabelText('Monto'), '500')
+    await user.selectOptions(within(dialog).getByLabelText('Cuenta'), 'Cuenta en pesos')
     await user.click(await within(dialog).findByRole('radio', { name: 'Supermercado' }))
     await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
 
