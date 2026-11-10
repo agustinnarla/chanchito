@@ -242,7 +242,7 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] Spec 015 y referencias: Mercado Pago pasa a ser la spec 016 (spec 014, ADR 0005 y README de specs)
 - [x] Migración `accounts`, con tests de RLS y restricciones
 - [x] Migración `movements.account_id`, con la cuenta por moneda para lo existente, y sus tests
-- [ ] Migración `transfers`, con tests de RLS y restricciones
+- [x] Migración `transfers`, con tests de RLS y restricciones
 - [ ] `pnpm db:types`
 - [ ] `core`: esquemas de cuenta y transferencia, nombre y saldo (tests primero)
 - [ ] `data`: API de cuentas, con tests contra Supabase local y fake en memoria
