@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { MovementError, toMovementSaveError } from './errors'
 
 describe('toMovementSaveError', () => {
-  it('maps a foreign key violation to a missing category message', () => {
+  it('maps a foreign key violation to a missing category or account message', () => {
     const error = toMovementSaveError({ code: '23503' })
 
     expect(error).toBeInstanceOf(MovementError)
-    expect(error.message).toBe('La categoría elegida ya no existe. Elegí otra.')
+    expect(error.message).toBe(
+      'La categoría o la cuenta elegida ya no existe, o la cuenta es de otra moneda. Elegí otra.',
+    )
   })
 
   it('maps a check violation to an invalid data message', () => {

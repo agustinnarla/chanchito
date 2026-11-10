@@ -10,7 +10,9 @@ const PG_CHECK_VIOLATION = '23514'
 export function toMovementSaveError(error: { code: string }): MovementError {
   switch (error.code) {
     case PG_FOREIGN_KEY_VIOLATION:
-      return new MovementError('La categoría elegida ya no existe. Elegí otra.')
+      return new MovementError(
+        'La categoría o la cuenta elegida ya no existe, o la cuenta es de otra moneda. Elegí otra.',
+      )
     case PG_CHECK_VIOLATION:
       return new MovementError('Algún dato del movimiento no es válido. Revisalo y probá de nuevo.')
     default:

@@ -3,7 +3,7 @@ import type { Client } from '../client'
 import { MovementError, toMovementSaveError } from './errors'
 
 const COLUMNS =
-  'id, amount, currency, occurred_on, description, created_at, category:categories(id, name, kind, archived_at, emoji)'
+  'id, amount, currency, occurred_on, description, created_at, category:categories(id, name, kind, archived_at, emoji), account:accounts(id, name, emoji, archived_at)'
 
 type MovementRow = {
   id: string
@@ -19,6 +19,7 @@ type MovementRow = {
     archived_at: string | null
     emoji: string
   }
+  account: { id: string; name: string; emoji: string; archived_at: string | null }
 }
 
 const toMovement = (row: MovementRow): Movement => ({
@@ -34,10 +35,17 @@ const toMovement = (row: MovementRow): Movement => ({
     archived: row.category.archived_at !== null,
     emoji: row.category.emoji,
   },
+  account: {
+    id: row.account.id,
+    name: row.account.name,
+    emoji: row.account.emoji,
+    archived: row.account.archived_at !== null,
+  },
 })
 
 const toRow = (input: MovementInput) => ({
   category_id: input.categoryId,
+  account_id: input.accountId,
   amount: input.amount.amount,
   currency: input.amount.currency,
   occurred_on: input.occurredOn,

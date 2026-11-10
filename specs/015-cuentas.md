@@ -243,10 +243,10 @@ function initialBalanceFor(current, account, movements, transfers, today): Money
 - [x] Migración `accounts`, con tests de RLS y restricciones
 - [x] Migración `movements.account_id`, con la cuenta por moneda para lo existente, y sus tests
 - [x] Migración `transfers`, con tests de RLS y restricciones
-- [ ] `pnpm db:types`
+- [x] `pnpm db:types`
 - [x] `core`: esquemas de cuenta y transferencia, nombre y saldo (tests primero)
-- [ ] `data`: API de cuentas, con tests contra Supabase local y fake en memoria
-- [ ] `data`: `account_id` en la API de movimientos y API de transferencias, con tests y fakes
+- [x] `data`: API de cuentas, con tests contra Supabase local y fake en memoria
+- [x] `data`: `account_id` en la API de movimientos y API de transferencias, con tests y fakes
 - [ ] web: pantalla `/cuentas` (listado, crear, editar, ajustar saldo, archivar, eliminar y restaurar)
 - [ ] web: cuenta en el formulario y en la lista de movimientos, y filtro por cuenta
 - [ ] web: transferencias (diálogo, filas en Movimientos, filtro de tipo)
