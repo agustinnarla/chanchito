@@ -147,6 +147,58 @@ export type Database = {
         }
         Relationships: []
       }
+      monthly_rules: {
+        Row: {
+          account_id: string
+          amount: number
+          category_id: string
+          currency: Database['public']['Enums']['currency']
+          description: string | null
+          id: string
+          next_on: string
+          starts_on: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          category_id: string
+          currency: Database['public']['Enums']['currency']
+          description?: string | null
+          id?: string
+          next_on?: string
+          starts_on: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          category_id?: string
+          currency?: Database['public']['Enums']['currency']
+          description?: string | null
+          id?: string
+          next_on?: string
+          starts_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'monthly_rules_account_fkey'
+            columns: ['account_id', 'currency', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id', 'currency', 'user_id']
+          },
+          {
+            foreignKeyName: 'monthly_rules_category_fkey'
+            columns: ['category_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'categories'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
       movements: {
         Row: {
           account_id: string
