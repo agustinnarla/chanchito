@@ -1,6 +1,6 @@
 import { dayPart, greeting } from '@chanchito/core'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth, type SignInFailure } from '@/auth/auth-context'
 import { CategoryEmoji } from '@/components/CategoryEmoji'
 import { Icon } from '@/components/Icon'
@@ -263,6 +263,13 @@ export function LoginPage() {
             )}
             {submitting ? 'Ingresando…' : 'Ingresar'}
           </Button>
+          <Link
+            className="block text-center text-sm font-semibold text-link hover:underline"
+            to="/recuperar"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+          <p className="text-center text-sm text-muted-foreground">El acceso es por invitación.</p>
         </form>
       </div>
     </main>

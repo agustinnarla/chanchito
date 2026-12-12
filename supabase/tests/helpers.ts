@@ -31,3 +31,17 @@ export const PG = {
   invalidEnumValue: '22P02',
   foreignKeyViolation: '23503',
 } as const
+
+/** Creates an account for the signed-in user of `client` and returns its id (spec 015). */
+export async function createAccount(
+  client: SupabaseClient,
+  overrides: { name?: string; currency?: 'ARS' | 'USD'; initial_balance?: number } = {},
+): Promise<string> {
+  const { data, error } = await client
+    .from('accounts')
+    .insert({ name: 'Efectivo', currency: 'ARS', ...overrides })
+    .select('id')
+    .single()
+  if (error) throw error
+  return data.id as string
+}

@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestUser, deleteTestUsers, PG, type TestUser } from './helpers'
+import { createAccount, createTestUser, deleteTestUsers, PG, type TestUser } from './helpers'
 
 let user: TestUser
 let categoryId: string
+let arsAccountId: string
+let usdAccountId: string
 
 beforeAll(async () => {
   user = await createTestUser()
@@ -13,6 +15,8 @@ beforeAll(async () => {
     .single()
   if (error) throw error
   categoryId = data.id
+  arsAccountId = await createAccount(user.client)
+  usdAccountId = await createAccount(user.client, { name: 'Banco USD', currency: 'USD' })
 })
 
 afterAll(async () => {
@@ -20,8 +24,10 @@ afterAll(async () => {
 })
 
 function insert(overrides: Record<string, unknown>) {
+  const currency = overrides.currency ?? 'ARS'
   return user.client.from('movements').insert({
     category_id: categoryId,
+    account_id: currency === 'USD' ? usdAccountId : arsAccountId,
     amount: 1000,
     currency: 'ARS',
     occurred_on: '2026-10-07',
@@ -137,8 +143,9 @@ describe('categories with movements', () => {
 })
 
 describe('deleting a user', () => {
-  it('deletes their categories and movements too', async () => {
+  it('deletes their categories, accounts and movements too', async () => {
     const temp = await createTestUser()
+    const accountId = await createAccount(temp.client)
     const { data: category } = await temp.client
       .from('categories')
       .insert({ name: 'Supermercado', kind: 'expense' })
@@ -146,6 +153,7 @@ describe('deleting a user', () => {
       .single()
     const { error } = await temp.client.from('movements').insert({
       category_id: category?.id,
+      account_id: accountId,
       amount: 1000,
       currency: 'ARS',
       occurred_on: '2026-10-07',

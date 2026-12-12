@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
 const ICONS = [
+  'account_balance_wallet',
   'add',
   'archive',
   'arrow_drop_down',
@@ -38,6 +39,7 @@ const ICONS = [
   'receipt_long',
   'remove',
   'savings',
+  'swap_horiz',
   'schedule',
   'sell',
   'south_west',

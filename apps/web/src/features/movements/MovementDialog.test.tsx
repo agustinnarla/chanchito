@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeDb } from '@/test/fake-db'
 import { renderWithQuery } from '@/test/render-with-query'
-import { MovementError } from './errors'
+import { MovementError } from '@chanchito/data'
 import { NewMovementButton } from './NewMovementButton'
 
 vi.mock(
@@ -11,6 +11,11 @@ vi.mock(
   async () => (await import('@/test/fake-db')).fakeDb.categoriesApi,
 )
 vi.mock('./api', async () => (await import('@/test/fake-db')).fakeDb.movementsApi)
+vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
+vi.mock(
+  '@/features/transfers/api',
+  async () => (await import('@/test/fake-db')).fakeDb.transfersApi,
+)
 
 const categories = [
   { name: 'Supermercado', kind: 'expense' as const },
@@ -19,11 +24,18 @@ const categories = [
   { name: 'Sueldo', kind: 'income' as const },
 ]
 
+const accounts = [
+  { name: 'Efectivo' },
+  { name: 'Banco' },
+  { name: 'Dólares', currency: 'USD' as const },
+  { name: 'Vieja', archived: true },
+]
+
 beforeEach(() => {
   // 23:30 on Oct 31 in Argentina is already Nov 1 in UTC.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 31, 23, 30))
-  fakeDb.reset({ categories })
+  fakeDb.reset({ categories, accounts })
 })
 
 afterEach(() => {
@@ -50,12 +62,51 @@ function optionNames(dialog: HTMLElement) {
 }
 
 describe('new movement dialog', () => {
-  it('starts with Gasto, ARS and the local date of today', async () => {
+  it('starts with Gasto, the first account alphabetically and the local date of today', async () => {
     const { dialog } = await openDialog()
 
     expect(within(dialog).getByRole('radio', { name: 'Gasto' })).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: 'ARS' })).toBeChecked()
+    expect(within(dialog).getByLabelText('Cuenta')).toHaveDisplayValue('Banco')
     expect(within(dialog).getByLabelText('Fecha')).toHaveValue('2026-10-31')
+  })
+
+  it("starts with the last movement's account", async () => {
+    fakeDb.reset({
+      categories,
+      accounts,
+      movements: [{ category: 'Alquiler', account: 'Efectivo' }],
+    })
+    const { dialog } = await openDialog()
+
+    expect(within(dialog).getByLabelText('Cuenta')).toHaveDisplayValue('Efectivo')
+  })
+
+  it('offers active accounts grouped by currency instead of a currency choice', async () => {
+    const { dialog } = await openDialog()
+
+    const select = within(dialog).getByLabelText('Cuenta')
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Banco', 'Efectivo', 'Dólares'])
+    expect(within(select).getByRole('group', { name: 'Pesos' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('radiogroup', { name: 'Moneda' })).not.toBeInTheDocument()
+  })
+
+  it('points to Cuentas when there are no active accounts', async () => {
+    fakeDb.reset({ categories, accounts: [{ name: 'Vieja', archived: true }] })
+    const user = userEvent.setup()
+    renderWithQuery(<NewMovementButton />)
+    await user.click(screen.getByRole('button', { name: 'Nuevo movimiento' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo movimiento' })
+
+    expect(await within(dialog).findByText(/Primero creá una cuenta/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Ir a Cuentas' })).toHaveAttribute(
+      'href',
+      '/cuentas',
+    )
+    expect(within(dialog).queryByLabelText('Monto')).not.toBeInTheDocument()
   })
 
   it('offers only active categories of the chosen kind, in alphabetical order', async () => {
@@ -84,15 +135,17 @@ describe('new movement dialog', () => {
         occurredOn: '2026-10-31',
         description: 'Compra del mes',
         category: expect.objectContaining({ name: 'Supermercado' }),
+        account: expect.objectContaining({ name: 'Banco' }),
       }),
     ])
   })
 
-  it('saves an income in dollars with a blank description as empty', async () => {
+  it('saves an income in a dollar account, in dollars, with a blank description as empty', async () => {
     const { user, dialog } = await openDialog()
 
     await user.click(within(dialog).getByRole('radio', { name: 'Ingreso' }))
-    await user.click(within(dialog).getByRole('radio', { name: 'USD' }))
+    await user.selectOptions(within(dialog).getByLabelText('Cuenta'), 'Dólares')
+    expect(within(dialog).getByText('US$')).toBeInTheDocument()
     await user.type(within(dialog).getByLabelText('Monto'), '100')
     await user.click(await within(dialog).findByRole('radio', { name: 'Sueldo' }))
     await user.type(within(dialog).getByLabelText('Descripción (opcional)'), '   ')
@@ -103,6 +156,7 @@ describe('new movement dialog', () => {
       amount: { amount: 10000, currency: 'USD' },
       description: null,
       category: { name: 'Sueldo', kind: 'income' },
+      account: { name: 'Dólares' },
     })
   })
 
@@ -174,7 +228,7 @@ describe('new movement dialog', () => {
   })
 
   it('points to Categorías when there are no categories of that kind', async () => {
-    fakeDb.reset({ categories: [{ name: 'Sueldo', kind: 'income' }] })
+    fakeDb.reset({ categories: [{ name: 'Sueldo', kind: 'income' }], accounts })
     const { dialog } = await openDialog()
 
     expect(within(dialog).getByText(/No tenés categorías de gasto/)).toBeInTheDocument()

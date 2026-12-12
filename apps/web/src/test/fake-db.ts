@@ -1,4 +1,8 @@
 import {
+  accountNameKey,
+  AccountEmojiSchema,
+  AccountInputSchema,
+  AccountNameSchema,
   categoryNameKey,
   CategoryEmojiSchema,
   CategoryInputSchema,
@@ -23,22 +27,58 @@ import {
   type Month,
   type Movement,
   type MovementInput,
+  type Account,
+  type AccountInput,
+  type Transfer,
+  type TransferInput,
 } from '@chanchito/core'
 import { vi } from 'vitest'
 import { BudgetError } from '@/features/budgets/errors'
-import { CategoryError, duplicateNameError } from '@/features/categories/errors'
+import {
+  ACCOUNT_SAVE_ERROR,
+  AccountError,
+  type AccountChanges,
+  CategoryError,
+  duplicateAccountNameError,
+  duplicateNameError,
+  MovementError,
+  TransferError,
+} from '@chanchito/data'
 import { InvestmentError } from '@/features/investments/errors'
-import { MovementError } from '@/features/movements/errors'
 import { SavingsError } from '@/features/savings/errors'
 
 type MovementRow = MovementInput & { id: string; createdAt: string }
+type TransferRow = TransferInput & { id: string; createdAt: string }
 type BudgetRow = BudgetInput & { id: string }
 
 export type FakeMovementSeed = {
   /** Name of a seeded category. */
   category: string
+  /**
+   * Name of a seeded account. Without one, the movement goes to "Cuenta en pesos" or
+   * "Cuenta en dólares", created when missing (like the migration of spec 015).
+   */
+  account?: string
   amount?: number
   currency?: Currency
+  occurredOn?: string
+  description?: string | null
+}
+
+export type FakeAccountSeed = {
+  name: string
+  currency?: Currency
+  emoji?: AccountInput['emoji']
+  /** Cents. */
+  initialBalance?: number
+  archived?: boolean
+}
+
+export type FakeTransferSeed = {
+  /** Names of seeded accounts. */
+  from: string
+  to: string
+  amount?: number
   occurredOn?: string
   description?: string | null
 }
@@ -68,7 +108,9 @@ export type FakePurchaseSeed = Partial<Omit<CryptoPurchaseInput, 'cost'>> & {
 
 export type FakeSeed = {
   categories?: (CategoryInput & { archived?: boolean })[]
+  accounts?: FakeAccountSeed[]
   movements?: FakeMovementSeed[]
+  transfers?: FakeTransferSeed[]
   budgets?: FakeBudgetSeed[]
   goals?: FakeGoalSeed[]
   contributions?: FakeContributionSeed[]
@@ -80,8 +122,9 @@ export type FakeSeed = {
 
 /**
  * In-memory stand-in for the data layer (`features/*\/api.ts`) with the same rules as the
- * database: normalized and unique names, movements need an existing category, categories
- * with movements can't be deleted, budgets need an expense category and are unique per
+ * database: normalized and unique names, movements need an existing category and an account of
+ * their currency, transfers go between two accounts of the same currency, categories and accounts
+ * in use can't be deleted, budgets need an expense category and are unique per
  * category, month and currency, and deleting a category deletes its budgets. Savings goals have
  * unique names and contributions go in their goal's saving currency, never zero. Bitcoin purchases
  * need a positive quantity and cost.
@@ -89,7 +132,9 @@ export type FakeSeed = {
  */
 function createFakeDb() {
   let categories: Category[] = []
+  let accounts: Account[] = []
   let movements: MovementRow[] = []
+  let transfers: TransferRow[] = []
   let budgets: BudgetRow[] = []
   let weeklyBudgets: (WeeklyBudgetInput & { id: string })[] = []
   let goals: SavingsGoal[] = []
@@ -100,6 +145,11 @@ function createFakeDb() {
   let clock = 0
 
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
+  const tick = () => {
+    clock += 1
+    const minutes = String(Math.floor(clock / 60)).padStart(2, '0')
+    return `2026-01-01T00:${minutes}:${String(clock % 60).padStart(2, '0')}Z`
+  }
 
   const parse = <T>(
     result:
@@ -130,16 +180,61 @@ function createFakeDb() {
     return category
   }
 
+  const assertUniqueAccount = (name: string, currency: Currency, exceptId?: string) => {
+    const clash = accounts.find(
+      (a) =>
+        a.id !== exceptId &&
+        a.currency === currency &&
+        accountNameKey(a.name) === accountNameKey(name),
+    )
+    if (clash) throw duplicateAccountNameError(currency, clash.archived)
+  }
+
+  const insertAccount = (input: AccountInput, archived = false): Account => {
+    assertUniqueAccount(input.name, input.currency)
+    const account = { id: newId(), ...input, initialBalance: { ...input.initialBalance }, archived }
+    accounts.push(account)
+    return account
+  }
+
+  const DEFAULT_ACCOUNT_NAMES: Record<Currency, string> = {
+    ARS: 'Cuenta en pesos',
+    USD: 'Cuenta en dólares',
+  }
+
+  const defaultAccount = (currency: Currency): Account =>
+    accounts.find((a) => a.name === DEFAULT_ACCOUNT_NAMES[currency] && a.currency === currency) ??
+    insertAccount({
+      name: DEFAULT_ACCOUNT_NAMES[currency],
+      emoji: 'bank',
+      currency,
+      initialBalance: { amount: 0, currency },
+    })
+
+  const copyAccount = (a: Account): Account => ({ ...a, initialBalance: { ...a.initialBalance } })
+
+  const accountRef = (id: string) => {
+    const account = accounts.find((a) => a.id === id)
+    if (!account) throw new Error(`Unknown account ${id}`)
+    return { id: account.id, name: account.name, emoji: account.emoji, archived: account.archived }
+  }
+
+  const assertMovementReferences = (input: MovementInput) => {
+    const account = accounts.find((a) => a.id === input.accountId)
+    if (
+      !categories.some((c) => c.id === input.categoryId) ||
+      !account ||
+      account.currency !== input.amount.currency
+    ) {
+      throw new MovementError(
+        'La categoría o la cuenta elegida ya no existe, o la cuenta es de otra moneda. Elegí otra.',
+      )
+    }
+  }
+
   const insertMovement = (input: MovementInput): MovementRow => {
-    if (!categories.some((c) => c.id === input.categoryId)) {
-      throw new MovementError('La categoría elegida ya no existe. Elegí otra.')
-    }
-    clock += 1
-    const row = {
-      ...input,
-      id: newId(),
-      createdAt: `2026-01-01T00:00:${String(clock).padStart(2, '0')}Z`,
-    }
+    assertMovementReferences(input)
+    const row = { ...input, amount: { ...input.amount }, id: newId(), createdAt: tick() }
     movements.push(row)
     return row
   }
@@ -154,7 +249,57 @@ function createFakeDb() {
       description: row.description,
       createdAt: row.createdAt,
       category: { ...category },
+      account: accountRef(row.accountId),
     }
+  }
+
+  const assertTransferReferences = (input: TransferInput) => {
+    const from = accounts.find((a) => a.id === input.fromAccountId)
+    const to = accounts.find((a) => a.id === input.toAccountId)
+    if (
+      !from ||
+      !to ||
+      from.currency !== input.amount.currency ||
+      to.currency !== input.amount.currency
+    ) {
+      throw new TransferError(
+        'Alguna de las cuentas ya no existe o no es de la misma moneda. Elegí otra.',
+      )
+    }
+    if (from.id === to.id) {
+      throw new TransferError(
+        'Algún dato de la transferencia no es válido. Revisalo y probá de nuevo.',
+      )
+    }
+  }
+
+  const insertTransfer = (input: TransferInput): TransferRow => {
+    assertTransferReferences(input)
+    const row = { ...input, amount: { ...input.amount }, id: newId(), createdAt: tick() }
+    transfers.push(row)
+    return row
+  }
+
+  const toTransfer = (row: TransferRow): Transfer => ({
+    id: row.id,
+    from: accountRef(row.fromAccountId),
+    to: accountRef(row.toAccountId),
+    amount: { ...row.amount },
+    occurredOn: row.occurredOn,
+    description: row.description,
+    createdAt: row.createdAt,
+  })
+
+  const accountInUse = (id: string) =>
+    movements.some((m) => m.accountId === id) ||
+    transfers.some((t) => t.fromAccountId === id || t.toAccountId === id)
+
+  const parseAccount = <T>(
+    result:
+      { success: true; data: T } | { success: false; error: { issues: { message: string }[] } },
+  ) => {
+    if (!result.success) throw new AccountError(result.error.issues[0]?.message ?? 'Inválido')
+    return result.data
   }
 
   const assertBudgetCanBeAdded = (input: BudgetInput, pending: BudgetInput[] = []) => {
@@ -401,9 +546,7 @@ function createFakeDb() {
     }),
     createMovement: vi.fn(async (input: MovementInput) => toMovement(insertMovement(input))),
     updateMovement: vi.fn(async (id: string, input: MovementInput) => {
-      if (!categories.some((c) => c.id === input.categoryId)) {
-        throw new MovementError('La categoría elegida ya no existe. Elegí otra.')
-      }
+      assertMovementReferences(input)
       movements = movements.map((m) => (m.id === id ? { ...m, ...input } : m))
       const updated = movements.find((m) => m.id === id)
       if (!updated) throw new MovementError('No se pudo guardar el movimiento.')
@@ -411,6 +554,86 @@ function createFakeDb() {
     }),
     deleteMovement: vi.fn(async (id: string) => {
       movements = movements.filter((m) => m.id !== id)
+    }),
+  }
+
+  const inMonth = (month: Month) => {
+    const { from, to } = monthRange(month)
+    return (date: string) => date >= from && date < to
+  }
+
+  const accountsApi = {
+    listAccounts: vi.fn(async () => accounts.map(copyAccount)),
+    listAccountFlows: vi.fn(async () => ({
+      movements: movements.map((m) => {
+        const category = categories.find((c) => c.id === m.categoryId)
+        if (!category) throw new Error(`Movement ${m.id} has no category`)
+        return {
+          accountId: m.accountId,
+          kind: category.kind,
+          amount: { ...m.amount },
+          occurredOn: m.occurredOn,
+        }
+      }),
+      transfers: transfers.map((t) => ({
+        fromAccountId: t.fromAccountId,
+        toAccountId: t.toAccountId,
+        amount: { ...t.amount },
+        occurredOn: t.occurredOn,
+      })),
+    })),
+    lastUsedAccountId: vi.fn(
+      async () =>
+        [...movements].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.accountId ?? null,
+    ),
+    createAccount: vi.fn(async (input: AccountInput) =>
+      copyAccount(insertAccount(parseAccount(AccountInputSchema.safeParse(input)))),
+    ),
+    updateAccount: vi.fn(async (account: Account, changes: AccountChanges) => {
+      const name = parseAccount(AccountNameSchema.safeParse(changes.name))
+      const emoji = parseAccount(AccountEmojiSchema.safeParse(changes.emoji))
+      if (changes.initialBalance.currency !== account.currency) {
+        throw new AccountError(ACCOUNT_SAVE_ERROR)
+      }
+      assertUniqueAccount(name, account.currency, account.id)
+      const updated = { ...account, name, emoji, initialBalance: { ...changes.initialBalance } }
+      accounts = accounts.map((a) => (a.id === account.id ? updated : a))
+      return copyAccount(updated)
+    }),
+    deleteAccount: vi.fn(async (account: Account): Promise<'deleted' | 'archived'> => {
+      if (!accountInUse(account.id)) {
+        accounts = accounts.filter((a) => a.id !== account.id)
+        return 'deleted'
+      }
+      if (account.archived) {
+        throw new AccountError(`«${account.name}» tiene movimientos, así que no se puede eliminar.`)
+      }
+      accounts = accounts.map((a) => (a.id === account.id ? { ...a, archived: true } : a))
+      return 'archived'
+    }),
+    restoreAccount: vi.fn(async (account: Account) => {
+      accounts = accounts.map((a) => (a.id === account.id ? { ...a, archived: false } : a))
+      return { ...copyAccount(account), archived: false }
+    }),
+  }
+
+  const transfersApi = {
+    listTransfers: vi.fn(async (month: Month) => {
+      const within = inMonth(month)
+      return transfers.filter((t) => within(t.occurredOn)).map(toTransfer)
+    }),
+    createTransfer: vi.fn(async (input: TransferInput) => toTransfer(insertTransfer(input))),
+    updateTransfer: vi.fn(async (id: string, input: TransferInput) => {
+      assertTransferReferences(input)
+      transfers = transfers.map((t) =>
+        t.id === id ? { ...t, ...input, amount: { ...input.amount } } : t,
+      )
+      const updated = transfers.find((t) => t.id === id)
+      if (!updated) throw new TransferError('No se pudo guardar la transferencia.')
+      return toTransfer(updated)
+    }),
+    deleteTransfer: vi.fn(async (id: string) => {
+      transfers = transfers.filter((t) => t.id !== id)
     }),
   }
 
@@ -453,7 +676,9 @@ function createFakeDb() {
   return {
     reset(seed: FakeSeed = {}) {
       categories = []
+      accounts = []
       movements = []
+      transfers = []
       budgets = []
       weeklyBudgets = []
       goals = []
@@ -463,14 +688,43 @@ function createFakeDb() {
       nextId = 1
       clock = 0
       for (const { archived, ...input } of seed.categories ?? []) insertCategory(input, archived)
+      const seededAccount = (name: string) => {
+        const account = accounts.find((a) => a.name === name)
+        if (!account) throw new Error(`Unknown account in seed: ${name}`)
+        return account
+      }
+      for (const a of seed.accounts ?? []) {
+        const currency = a.currency ?? 'ARS'
+        insertAccount(
+          {
+            name: a.name,
+            emoji: a.emoji ?? 'bank',
+            currency,
+            initialBalance: { amount: a.initialBalance ?? 0, currency },
+          },
+          a.archived,
+        )
+      }
       for (const m of seed.movements ?? []) {
         const category = categories.find((c) => c.name === m.category)
         if (!category) throw new Error(`Unknown category in seed: ${m.category}`)
+        const account = m.account ? seededAccount(m.account) : defaultAccount(m.currency ?? 'ARS')
         insertMovement({
           categoryId: category.id,
-          amount: { amount: m.amount ?? 1000, currency: m.currency ?? 'ARS' },
+          accountId: account.id,
+          amount: { amount: m.amount ?? 1000, currency: m.currency ?? account.currency },
           occurredOn: m.occurredOn ?? '2026-10-07',
           description: m.description ?? null,
+        })
+      }
+      for (const t of seed.transfers ?? []) {
+        const from = seededAccount(t.from)
+        insertTransfer({
+          fromAccountId: from.id,
+          toAccountId: seededAccount(t.to).id,
+          amount: { amount: t.amount ?? 1000, currency: from.currency },
+          occurredOn: t.occurredOn ?? '2026-10-07',
+          description: t.description ?? null,
         })
       }
       for (const b of seed.budgets ?? []) {
@@ -521,7 +775,9 @@ function createFakeDb() {
       vi.clearAllMocks()
     },
     categories: () => categories.map((c) => ({ ...c })),
+    accounts: () => accounts.map(copyAccount),
     movements: () => movements.map(toMovement),
+    transfers: () => transfers.map(toTransfer),
     budgets: () => budgets.map(toBudget),
     weeklyBudgets: () => weeklyBudgets.map(toWeeklyBudget),
     goals: () => goals.map(copyGoal),
@@ -529,7 +785,9 @@ function createFakeDb() {
     purchases: () => purchases.map(copyPurchase),
     accent: () => accent,
     categoriesApi,
+    accountsApi,
     movementsApi,
+    transfersApi,
     budgetsApi,
     savingsApi,
     investmentsApi,

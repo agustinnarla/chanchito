@@ -22,6 +22,19 @@ export function createFakeSupabaseAuth() {
       listeners.clear()
       vi.clearAllMocks()
     },
+    switchUser(id: string) {
+      session = fakeSession()
+      session.user.id = id
+      emit('SIGNED_IN')
+    },
+    resetPasswordForEmail: vi.fn(async () => ({ error: null })),
+    verifyOtp: vi.fn(async ({ token_hash }: { token_hash: string }) => {
+      if (token_hash !== 'valid') return { error: { message: 'expired' }, data: { session: null } }
+      session = fakeSession()
+      emit('SIGNED_IN')
+      return { error: null, data: { session } }
+    }),
+    updateUser: vi.fn(async () => ({ error: null })),
     getSession: vi.fn(async () => ({ data: { session }, error: null })),
     onAuthStateChange: vi.fn((listener: Listener) => {
       listeners.add(listener)

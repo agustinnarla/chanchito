@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Chanchito",
+  "short_name": "Chanchito",
+  "description": "Tus cuentas, movimientos, ahorros y presupuestos.",
+  "lang": "es-AR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1fded",
+  "theme_color": "#153722",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

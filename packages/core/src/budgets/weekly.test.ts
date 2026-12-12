@@ -32,6 +32,7 @@ const movement = (
     amount: { amount, currency },
     occurredOn,
     description: null,
+    account: { id: 'a-cash', name: 'Efectivo', emoji: 'money_bag', archived: false },
     createdAt: `${occurredOn}T12:00:00Z`,
   }
 }

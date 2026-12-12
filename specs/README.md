@@ -17,11 +17,11 @@ Una spec por feature, en orden. Copiar `_template.md` para crear una nueva.
 | 011 | [Apariencia](011-apariencia.md)                         | hecha  |
 | 012 | [Lo apartado](012-apartado.md)                          | hecha  |
 | 013 | [Presupuestos semanales](013-presupuestos-semanales.md) | hecha  |
+| 014 | [App mobile](014-app-mobile.md)                         | hecha  |
+| 015 | [Cuentas](015-cuentas.md)                               | hecha  |
 
 ## Ideas para después del MVP
 
-- Cuentas (efectivo, banco, billetera virtual) con saldo por cuenta
 - Conversión ARS/USD con cotización y total consolidado
 - Movimientos recurrentes
 - Importar CSV o extractos
-- App mobile (Expo)

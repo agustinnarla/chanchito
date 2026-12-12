@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/chanchito_background" android:padding="14dp"
+    android:orientation="vertical" android:gravity="center_vertical">
+    <TextView android:id="@+id/chanchito_date" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="🐷 Chanchito"
+        android:textColor="#C2F4C7" android:textSize="13sp" />
+    <TextView android:id="@+id/chanchito_amount" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="Disponible diario"
+        android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" />
+    <TextView android:id="@+id/chanchito_add" android:layout_width="match_parent"
+        android:layout_height="44dp" android:gravity="center_vertical"
+        android:text="＋ Nuevo movimiento" android:textColor="#C2F4C7" android:textSize="15sp" />
+</LinearLayout>
