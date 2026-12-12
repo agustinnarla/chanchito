@@ -39,18 +39,18 @@ export function TransferItem({ transfer, accountId }: Props) {
 
   return (
     <>
-      <li className="group flex items-center gap-3.5 rounded-[20px] px-3 py-2.5 sm:px-3.5">
+      <li className="group @container flex items-center gap-3.5 rounded-[20px] px-3 py-2.5 sm:px-3.5">
         <Shaped shape="cookie" className="size-12" shapeClassName="shape-morph bg-surface">
           <Icon name="swap_horiz" className="size-6 text-muted-foreground" />
         </Shaped>
-        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3.5">
-          <div className="min-w-0 sm:flex-1">
+        <div className="min-w-0 flex-1 @sm:flex @sm:items-center @sm:gap-3.5">
+          <div className="min-w-0 @sm:flex-1">
             <p className="truncate text-[15px] font-semibold">{title}</p>
             <p className="truncate text-sm text-muted-foreground">
               {transfer.description ?? 'Entre tus cuentas'}
             </p>
           </div>
-          <p className="mt-0.5 font-mono text-[15px] font-medium whitespace-nowrap text-muted-foreground sm:mt-0">
+          <p className="mt-0.5 font-mono text-[15px] font-medium [overflow-wrap:anywhere] text-muted-foreground @sm:mt-0">
             {formatTransferAmount(transfer, accountId)}
           </p>
         </div>

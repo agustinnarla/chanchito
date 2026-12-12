@@ -1,6 +1,7 @@
 import { formatBudgetStatus, type BudgetProgress, type WeeklyBudgetProgress } from '@chanchito/core'
 import { Link } from 'react-router'
 import { CategoryEmoji } from '@/components/CategoryEmoji'
+import { GrowBar } from '@/components/GrowBar'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { Shaped } from '@/components/Shaped'
@@ -33,13 +34,13 @@ export function BudgetsGlance({ progress, weekly = [], month }: Props) {
 
   return (
     <Panel className="px-3 sm:px-4">
-      <div className="flex items-center justify-between px-3 pb-3">
+      <div className="flex items-center justify-between gap-2 px-3 pb-3">
         <h2 className="text-lg font-semibold">Tus presupuestos</h2>
         <Link
           viewTransition
           to={`/presupuestos?mes=${month}`}
           aria-label="Ver todos los presupuestos"
-          className="rounded-full bg-surface px-4 py-2.5 text-sm font-semibold hover:bg-surface-high"
+          className="shrink-0 rounded-full bg-surface px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-surface-high"
         >
           Ver todos
         </Link>
@@ -66,9 +67,17 @@ export function BudgetsGlance({ progress, weekly = [], month }: Props) {
                     </span>
                   )}
                 </span>
-                <span className="font-mono text-sm">{Math.round(item.ratio * 100)}%</span>
+                <span className="font-mono text-sm font-semibold text-tone-strong">
+                  {Math.round(item.ratio * 100)}%
+                </span>
               </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[13px]">
+              <div
+                aria-hidden="true"
+                className="my-2 h-1.5 overflow-hidden rounded-full bg-tone-strong/15"
+              >
+                <GrowBar percent={Math.min(100, item.ratio * 100)} className="bg-tone-strong" />
+              </div>
+              <p className="flex items-center gap-1.5 text-[13px]">
                 <Icon
                   name={STATUS_ICON[item.status]}
                   filled

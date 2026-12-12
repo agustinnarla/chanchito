@@ -162,13 +162,15 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
   const headingId = useId()
   return (
     <Panel aria-labelledby={headingId} className="px-2 sm:px-3">
-      <div className="mb-2 flex items-baseline justify-between gap-3 px-3">
+      <div className="mx-2 mb-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-surface px-4 py-3">
         <h2 id={headingId} className="text-lg font-semibold">
           {title}
         </h2>
         <p className="text-sm text-muted-foreground">
           Total{' '}
-          <span className="font-mono text-base font-medium text-foreground">{total ?? '…'}</span>
+          <span className="font-mono text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">
+            {total ?? '…'}
+          </span>
         </p>
       </div>
       <StaggerList>
@@ -178,15 +180,17 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
               type="button"
               onClick={() => onPick(account)}
               aria-label={`Editar ${account.name}`}
-              className="flex w-full items-center gap-3.5 rounded-[20px] px-3 py-2.5 text-left hover:bg-surface"
+              className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-[20px] px-3 py-3 text-left transition-colors hover:bg-surface sm:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
-              <Shaped shape="cookie" className="size-12" shapeClassName="bg-surface">
+              <Shaped
+                shape="cookie"
+                className="row-span-2 size-12 sm:row-span-1"
+                shapeClassName="bg-surface"
+              >
                 <CategoryEmoji emoji={account.emoji} />
               </Shaped>
-              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                {account.name}
-              </span>
-              <span className="font-mono text-[15px] font-medium whitespace-nowrap">
+              <span className="min-w-0 truncate text-[15px] font-semibold">{account.name}</span>
+              <span className="col-start-2 font-mono text-[15px] font-medium [overflow-wrap:anywhere] sm:col-start-3">
                 <Balance account={account} balanceOf={balanceOf} />
               </span>
             </button>
