@@ -22,5 +22,5 @@ export function renderApp(path: string) {
       </QueryClientProvider>
     </ThemeProvider>,
   )
-  return { router }
+  return { router, queryClient }
 }

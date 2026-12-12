@@ -13,5 +13,5 @@ export function RequireAuth() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
 
-  return <Outlet />
+  return <Outlet key={session.user.id} />
 }

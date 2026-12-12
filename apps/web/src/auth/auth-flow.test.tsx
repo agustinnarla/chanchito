@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -107,6 +107,65 @@ describe('authentication', () => {
     const { router } = renderApp('/login')
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('clears cached balances on identity changes and logout, keeping them on a refresh', async () => {
+    fakeAuth().reset(fakeSession())
+    const { queryClient } = renderApp('/')
+    await screen.findByRole('heading', { name: 'Inicio' })
+    const key = ['private-balance']
+    queryClient.setQueryData(key, 123)
+    act(() => fakeAuth().switchUser('user-1'))
+    expect(queryClient.getQueryData(key)).toBe(123)
+    act(() => fakeAuth().switchUser('user-2'))
+    expect(queryClient.getQueryData(key)).toBeUndefined()
+    queryClient.setQueryData(key, 345)
+    await act(async () => {
+      await fakeAuth().signOut()
+    })
+    expect(queryClient.getQueryData(key)).toBeUndefined()
+  })
+
+  it('requests a recovery email from login', async () => {
+    renderApp('/login')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('link', { name: '¿Olvidaste tu contraseña?' }))
+    await user.type(await screen.findByLabelText('Email de tu cuenta'), VALID_EMAIL)
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Si tu cuenta')
+    expect(fakeAuth().resetPasswordForEmail).toHaveBeenCalledWith(VALID_EMAIL, {
+      redirectTo: window.location.origin + '/clave',
+    })
+  })
+
+  it.each(['invite', 'recovery'])(
+    'checks matching passwords before consuming a %s link',
+    async (type) => {
+      const { router } = renderApp('/clave#type=' + type + '&token_hash=valid')
+      const user = userEvent.setup()
+      await user.type(await screen.findByLabelText('Nueva contraseña'), VALID_PASSWORD)
+      const repeat = screen.getByLabelText('Repetí la contraseña')
+      await user.type(repeat, VALID_PASSWORD + '1')
+      await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('no coinciden')
+      expect(fakeAuth().verifyOtp).not.toHaveBeenCalled()
+      await user.type(repeat, '{Backspace}')
+      await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+      expect(fakeAuth().verifyOtp).toHaveBeenCalledWith({ type, token_hash: 'valid' })
+      expect(fakeAuth().updateUser).toHaveBeenCalledWith({ password: VALID_PASSWORD })
+    },
+  )
+
+  it('never changes an existing account with an expired invitation', async () => {
+    fakeAuth().reset(fakeSession())
+    renderApp('/clave#type=invite&token_hash=expired')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Nueva contraseña'), VALID_PASSWORD)
+    await user.type(screen.getByLabelText('Repetí la contraseña'), VALID_PASSWORD)
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('venció')
+    expect(fakeAuth().updateUser).not.toHaveBeenCalled()
   })
 
   describe('login screen (spec 011)', () => {
