@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
@@ -14,6 +15,13 @@ void SplashScreen.preventAutoHideAsync()
 
 export default function RootLayout() {
   const [queryClient] = useState(createQueryClient)
+  useEffect(() => {
+    // Scheduled movements can arrive while Android has suspended the app.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void queryClient.invalidateQueries()
+    })
+    return () => subscription.remove()
+  }, [queryClient])
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -40,10 +48,12 @@ function RootNavigator() {
 
   return (
     <Stack
+      key={session?.user.id ?? 'login'}
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
     >
       <Stack.Protected guard={session !== null}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="plan" />
         <Stack.Screen name="movimiento" options={{ animation: 'slide_from_bottom' }} />
       </Stack.Protected>
       <Stack.Protected guard={session === null}>

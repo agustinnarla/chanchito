@@ -1,5 +1,7 @@
 import {
   currentMonth,
+  formatAmountForInput,
+  todayIso,
   defaultAccountId,
   parseMonth,
   type Account,
@@ -7,6 +9,11 @@ import {
   type Movement,
   type MovementInput,
 } from '@chanchito/core'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/auth/auth-context'
+import { monthlyApi } from '@/data/api'
+import { PaymentHints } from '@/features/planner/PaymentHints'
+import { wallet, type Payment } from '@/features/planner/wallet'
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native'
@@ -26,7 +33,7 @@ import { initialValues, MovementForm } from './MovementForm'
  */
 export function MovementScreen() {
   const { colors } = useTheme()
-  const params = useLocalSearchParams<{ id?: string; mes?: string }>()
+  const params = useLocalSearchParams<{ id?: string; mes?: string; fijo?: string; pago?: string }>()
   const month = parseMonth(params.mes, currentMonth())
   const categories = useCategories()
   const accounts = useAccounts()
@@ -35,7 +42,17 @@ export function MovementScreen() {
   const editing = params.id !== undefined
   const movement = editing ? movements.data?.find((m) => m.id === params.id) : undefined
 
-  const title = editing ? 'Editar movimiento' : 'Nuevo movimiento'
+  const user = useAuth().session?.user.id ?? ''
+  const monthly = !editing && params.fijo === '1' && !params.pago
+  const pending = !editing && params.pago ? (wallet?.read(user).pending ?? []) : []
+  const payment = pending.find((p) => p.id === params.pago)
+  const title = editing
+    ? 'Editar movimiento'
+    : monthly
+      ? 'Nuevo fijo'
+      : payment
+        ? 'Revisar pago'
+        : 'Nuevo movimiento'
   const loading =
     categories.isPending ||
     accounts.isPending ||
@@ -50,7 +67,11 @@ export function MovementScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton icon="close" label="Cerrar" onPress={() => router.back()} />
+        <IconButton
+          icon="close"
+          label="Cerrar"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        />
         <AppText accessibilityRole="header" size="title" weight="bold">
           {title}
         </AppText>
@@ -78,12 +99,20 @@ export function MovementScreen() {
         <AppText muted style={styles.state}>
           No encontramos ese movimiento. Puede que se haya eliminado.
         </AppText>
+      ) : params.pago && !payment ? (
+        <AppText>Este pago ya no está pendiente.</AppText>
+      ) : payment && !accounts.data?.some((a) => !a.archived && a.currency === 'ARS') ? (
+        <AppText>Necesitás una cuenta activa en pesos.</AppText>
       ) : noAccounts ? (
         <AppText muted style={styles.state}>
           Creá una cuenta desde la web: cada movimiento sale de una o entra a una.
         </AppText>
       ) : (
         <Editor
+          monthly={monthly}
+          pending={pending}
+          payment={payment}
+          user={user}
           categories={categories.data ?? []}
           accounts={accounts.data ?? []}
           // If the last used account can't be loaded, start with the first one
@@ -99,17 +128,50 @@ type EditorProps = {
   categories: Category[]
   accounts: Account[]
   defaultAccountId: string
+  monthly: boolean
+  pending: Payment[]
+  payment?: Payment
+  user: string
   movement?: Movement
 }
 
-function Editor({ categories, accounts, defaultAccountId, movement }: EditorProps) {
-  const [initial] = useState(() => initialValues(accounts, defaultAccountId, movement))
+function Editor({
+  monthly,
+  payment,
+  pending,
+  user,
+  categories,
+  accounts,
+  defaultAccountId,
+  movement,
+}: EditorProps) {
+  const [initial] = useState(() => {
+    if (!payment) return initialValues(accounts, defaultAccountId, movement)
+    const pesos = accounts.filter((a) => !a.archived && a.currency === 'ARS')
+    return {
+      ...initialValues(
+        pesos,
+        pesos.find((a) => a.name.trim().toLowerCase() === payment.source.toLowerCase())?.id ??
+          pesos.find((a) => a.id === defaultAccountId)?.id ??
+          pesos[0]?.id ??
+          '',
+      ),
+      amount: formatAmountForInput(payment.cents),
+      occurredOn: todayIso(new Date(payment.timestamp)),
+      description: payment.merchant || payment.source,
+    }
+  })
+  const client = useQueryClient()
+  const schedule = useMutation({
+    mutationFn: monthlyApi.schedule,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['monthly'] }),
+  })
   const [values, setValues] = useState(initial)
   const [done, setDone] = useState(false)
   const create = useCreateMovement()
   const update = useUpdateMovement()
   const remove = useDeleteMovement()
-  const save = movement ? update : create
+  const save = monthly ? schedule : movement ? update : create
   const dirty = JSON.stringify(values) !== JSON.stringify(initial)
 
   const disablePrevention = usePreventRemove(dirty && !done, ({ repeat }) => {
@@ -130,11 +192,19 @@ function Editor({ categories, accounts, defaultAccountId, movement }: EditorProp
     setDone(true)
     disablePrevention()
     ToastAndroid.show(message, ToastAndroid.SHORT)
-    router.back()
+    if (router.canGoBack()) router.back()
+    else router.replace('/')
   }
 
   function submit(input: MovementInput) {
-    const onSuccess = () => finish('Movimiento guardado')
+    if (monthly) {
+      schedule.mutate(input, { onSuccess: () => finish('Fijo programado') })
+      return
+    }
+    const onSuccess = () => {
+      if (payment) wallet?.dismiss(user, payment.id)
+      finish('Movimiento guardado')
+    }
     if (movement) {
       update.mutate({ id: movement.id, input }, { onSuccess })
     } else {
@@ -161,9 +231,31 @@ function Editor({ categories, accounts, defaultAccountId, movement }: EditorProp
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
+      {monthly && (
+        <AppText muted style={{ marginBottom: 16 }}>
+          Se registrará cada mes desde la fecha elegida, en horario argentino. Si el día no existe,
+          se usará el último del mes. Puede tardar un minuto.
+        </AppText>
+      )}
+      {payment && (
+        <AppText muted style={{ marginBottom: 16 }}>
+          Aviso de {payment.source}. Revisá el monto, la cuenta y si ya lo registraste.
+        </AppText>
+      )}
+      {payment && (
+        <PaymentHints
+          source={payment.source}
+          categories={categories}
+          values={values}
+          choose={(categoryId) => setValues({ ...values, categoryId })}
+          others={pending.filter((p) => p.id !== payment.id)}
+        />
+      )}
       <MovementForm
+        monthly={monthly}
+        payment={!!payment}
         categories={categories}
-        accounts={accounts}
+        accounts={payment ? accounts.filter((a) => a.currency === 'ARS') : accounts}
         movement={movement}
         values={values}
         onValuesChange={setValues}

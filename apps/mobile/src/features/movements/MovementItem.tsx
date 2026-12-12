@@ -18,7 +18,7 @@ export function MovementItem({ movement, onPress }: Props) {
       accessibilityHint="Abre el movimiento para editarlo o eliminarlo"
       onPress={onPress}
       android_ripple={{ color: colors.surfaceHigh }}
-      style={styles.row}
+      style={[styles.row, { backgroundColor: colors.surfaceLow }]}
     >
       <View style={[styles.emoji, { backgroundColor: colors.surface }]}>
         <CategoryEmoji emoji={category.emoji} />
@@ -40,6 +40,8 @@ export function MovementItem({ movement, onPress }: Props) {
         mono
         weight="medium"
         color={category.kind === 'income' ? colors.income : undefined}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         style={styles.amount}
       >
         {formatMovementAmount(movement)}
@@ -49,7 +51,15 @@ export function MovementItem({ movement, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    marginBottom: 5,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
   emoji: {
     width: 48,
     height: 48,
@@ -58,6 +68,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: { flex: 1, minWidth: 0 },
-  // Large amounts keep their size; the name gives way
-  amount: { flexShrink: 0 },
+
+  amount: { maxWidth: '47%' },
 })

@@ -57,6 +57,8 @@ export function initialValues(
 }
 
 type Props = {
+  monthly?: boolean
+  payment?: boolean
   categories: Category[]
   /** Every account; archived ones are only offered if the movement already has it. */
   accounts: Account[]
@@ -74,6 +76,8 @@ type Props = {
 
 /** The movement's fields, with the same defaults and rules as the web (spec 003). */
 export function MovementForm({
+  monthly,
+  payment,
   categories,
   accounts,
   movement,
@@ -117,6 +121,10 @@ export function MovementForm({
   }
 
   function submit() {
+    if (monthly && values.occurredOn < todayIso()) {
+      setErrors({ occurredOn: 'Elegí hoy o una fecha futura.' })
+      return
+    }
     const result = parseMovementForm(values)
     if (result.ok) {
       onSubmit(result.data)
@@ -127,7 +135,9 @@ export function MovementForm({
 
   return (
     <View style={styles.form}>
-      <Segmented label="Tipo" options={KIND_OPTIONS} value={kind} onChange={changeKind} />
+      {!payment && (
+        <Segmented label="Tipo" options={KIND_OPTIONS} value={kind} onChange={changeKind} />
+      )}
 
       <TextField
         label="Monto"
@@ -199,7 +209,7 @@ export function MovementForm({
       )}
 
       <Button
-        label={saving ? 'Guardando…' : 'Guardar'}
+        label={saving ? 'Guardando…' : monthly ? 'Programar' : 'Guardar'}
         icon="check"
         loading={saving}
         disabled={deleting}
