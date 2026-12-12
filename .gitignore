@@ -21,3 +21,6 @@ pnpm-debug.log*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Enlace local de Vercel
+.vercel/
