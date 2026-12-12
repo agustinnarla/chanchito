@@ -8,10 +8,13 @@ import { CategoriesPage } from './features/categories/CategoriesPage'
 import { MovementsPage } from './features/movements/MovementsPage'
 import { SavingsPage } from './features/savings/SavingsPage'
 import { HomePage } from './pages/HomePage'
+import { PasswordPage } from './pages/PasswordPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 export const routes: RouteObject[] = [
+  { path: '/recuperar', element: <PasswordPage key="request" /> },
+  { path: '/clave', element: <PasswordPage key="password" change /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: <RequireAuth />,
@@ -21,6 +24,12 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <HomePage /> },
           { path: 'movimientos', element: <MovementsPage /> },
+          {
+            path: 'calendario',
+            lazy: async () => ({
+              Component: (await import('./features/planner/PlannerPage')).PlannerPage,
+            }),
+          },
           { path: 'balance', element: <BalancePage /> },
           { path: 'presupuestos', element: <BudgetsPage /> },
           { path: 'ahorros', element: <SavingsPage /> },

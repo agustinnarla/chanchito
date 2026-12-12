@@ -11,13 +11,13 @@ import { DAY_PART_EMOJI, moodLook } from './tone'
 
 const MASCOT = `${import.meta.env.BASE_URL}brand/chanchito-grande.webp`
 
-type Props = { mood: MonthMood; month: Month; now?: Date }
+type Props = { tip?: string | null; mood: MonthMood; month: Month; now?: Date }
 
 /**
  * The mascot (spec 008): the chanchito on a slowly turning shape tinted by the month's mood, its
  * mood's emoji, the greeting for the time of day and a sentence about the month.
  */
-export function MoodGreeting({ mood, month, now = new Date() }: Props) {
+export function MoodGreeting({ tip, mood, month, now = new Date() }: Props) {
   const { tone, badge } = moodLook(mood)
   const part = dayPart(now)
 
@@ -60,6 +60,7 @@ export function MoodGreeting({ mood, month, now = new Date() }: Props) {
         >
           {moodMessage(mood, { month, today: todayIso(now) })}
         </p>
+        {tip && <p className="mt-1 text-sm text-muted-foreground">{tip}</p>}
       </div>
     </section>
   )

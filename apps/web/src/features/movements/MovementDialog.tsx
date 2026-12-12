@@ -1,4 +1,6 @@
 import { defaultAccountId, type Movement, type MovementInput } from '@chanchito/core'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Loading, Skeleton } from '@/components/Skeleton'
@@ -15,44 +17,67 @@ import { useCreateMovement, useUpdateMovement } from './hooks'
 import { MovementForm } from './MovementForm'
 
 type Props = {
+  monthly?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Movement to edit; undefined to create a new one. */
   movement?: Movement
 }
 
-export function MovementDialog({ open, onOpenChange, movement }: Props) {
+export function MovementDialog({ open, onOpenChange, movement, monthly = false }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{movement ? 'Editar movimiento' : 'Nuevo movimiento'}</DialogTitle>
+          <DialogTitle>
+            {movement ? 'Editar movimiento' : monthly ? 'Programar un fijo' : 'Nuevo movimiento'}
+          </DialogTitle>
           <DialogDescription>Ingresos y gastos, en pesos o en dólares.</DialogDescription>
         </DialogHeader>
         {/* Mounted only while open: data is loaded and the form starts fresh each time. */}
-        <MovementDialogBody movement={movement} onDone={() => onOpenChange(false)} />
+        <MovementDialogBody
+          monthly={monthly}
+          movement={movement}
+          onDone={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
-function MovementDialogBody({ movement, onDone }: { movement?: Movement; onDone: () => void }) {
+function MovementDialogBody({
+  movement,
+  onDone,
+  monthly,
+}: {
+  movement?: Movement
+  onDone: () => void
+  monthly: boolean
+}) {
+  const [repeat, setRepeat] = useState(monthly)
+  const client = useQueryClient()
+  const schedule = useMutation({
+    mutationFn: async (input: MovementInput) =>
+      (await import('../planner/api')).monthlyApi.schedule(input),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['monthly'] }),
+  })
   const categories = useCategories()
   const accounts = useAccounts()
   const lastUsed = useLastUsedAccountId()
   const create = useCreateMovement()
   const update = useUpdateMovement()
-  const save = movement ? update : create
+  const save = movement ? update : repeat ? schedule : create
 
   function handleSubmit(input: MovementInput) {
     const onSuccess = () => {
       onDone()
-      toast.success('Movimiento guardado')
+      toast.success(repeat ? 'Fijo programado' : 'Movimiento guardado')
     }
     if (movement) {
       update.mutate({ id: movement.id, input }, { onSuccess })
     } else {
-      create.mutate(input, { onSuccess })
+      if (repeat) schedule.mutate(input, { onSuccess })
+      else create.mutate(input, { onSuccess })
     }
   }
 
@@ -93,6 +118,8 @@ function MovementDialogBody({ movement, onDone }: { movement?: Movement; onDone:
   }
   return (
     <MovementForm
+      repeat={repeat}
+      onRepeatChange={movement || monthly ? undefined : setRepeat}
       categories={categories.data}
       accounts={accounts.data}
       // If the last used account can't be loaded, start with the first one

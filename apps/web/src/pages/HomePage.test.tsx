@@ -374,3 +374,40 @@ describe('HomePage', () => {
     })
   })
 })
+
+it('compares spending through the same day and switches tips with the currency', async () => {
+  fakeDb.reset({
+    ...seed,
+    movements: [
+      ...(seed.movements ?? []),
+      { category: 'Supermercado', amount: 200000, occurredOn: '2026-09-01' },
+    ],
+  })
+  renderWithQuery(<HomePage />)
+  expect(await screen.findByText(/50% menos en Supermercado/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio', { name: 'USD' }))
+  expect(screen.queryByText(/50% menos en Supermercado/)).not.toBeInTheDocument()
+})
+
+it('links directly to calendar and fixed payments even for an empty month', () => {
+  fakeDb.reset({})
+  renderWithQuery(<HomePage />)
+  expect(screen.getByRole('link', { name: /Calendario financiero/ })).toHaveAttribute(
+    'href',
+    '/calendario',
+  )
+})
+
+it('walks a new user through creating an account and suggested categories', async () => {
+  fakeDb.reset({})
+  const user = userEvent.setup()
+  renderWithQuery(<HomePage />)
+  await user.click(await screen.findByRole('button', { name: 'Crear mi primera cuenta' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Nueva cuenta' }))
+  await user.type(dialog.getByLabelText('Nombre'), 'Efectivo')
+  await user.click(dialog.getByRole('button', { name: 'Crear' }))
+  await user.click(await screen.findByRole('button', { name: 'Crear categorías sugeridas' }))
+  await vi.waitFor(() => expect(screen.queryByText('Elegí tus categorías')).not.toBeInTheDocument())
+  expect(fakeDb.accounts()[0]?.name).toBe('Efectivo')
+  expect(fakeDb.categories().length).toBeGreaterThan(0)
+})

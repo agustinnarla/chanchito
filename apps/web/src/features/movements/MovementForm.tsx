@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 type Props = {
+  repeat?: boolean
+  onRepeatChange?: (next: boolean) => void
   categories: Category[]
   /** Every account; archived ones are only offered if the movement already has it. */
   accounts: Account[]
@@ -72,6 +74,8 @@ function initialValues(
 }
 
 export function MovementForm({
+  repeat,
+  onRepeatChange,
   categories,
   accounts,
   defaultAccountId,
@@ -119,6 +123,10 @@ export function MovementForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (repeat && values.occurredOn && values.occurredOn < todayIso()) {
+      setErrors({ occurredOn: 'Elegí hoy o una fecha futura.' })
+      return
+    }
     const result = parseMovementForm(values)
     if (result.ok) {
       onSubmit(result.data)
@@ -234,6 +242,7 @@ export function MovementForm({
           <Input
             id={fieldId('date')}
             type="date"
+            min={repeat ? todayIso() : undefined}
             value={values.occurredOn}
             onChange={(event) => update('occurredOn', event.target.value)}
             aria-invalid={Boolean(errors.occurredOn)}
@@ -257,6 +266,27 @@ export function MovementForm({
         </FormField>
       </div>
 
+      {onRepeatChange && (
+        <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            checked={repeat}
+            disabled={saving}
+            onChange={(e) => {
+              onRepeatChange(e.target.checked)
+              setErrors({})
+            }}
+          />
+          Repetir todos los meses
+        </label>
+      )}
+      {repeat && (
+        <p className="rounded-2xl bg-surface p-3 text-sm">
+          Se registrará cada mes desde la fecha elegida, en horario argentino. En meses cortos se
+          usará el último día. El registro puede tardar un minuto.
+        </p>
+      )}
       {saveError && (
         <p role="alert" className="text-sm text-destructive">
           {saveError}
@@ -268,7 +298,7 @@ export function MovementForm({
           Cancelar
         </Button>
         <Button type="submit" disabled={saving || options.length === 0}>
-          {saving ? 'Guardando…' : 'Guardar'}
+          {saving ? 'Guardando…' : repeat ? 'Programar' : 'Guardar'}
         </Button>
       </DialogActions>
     </form>
