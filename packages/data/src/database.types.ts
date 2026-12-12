@@ -3,6 +3,40 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      accounts: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          currency: Database['public']['Enums']['currency']
+          emoji: string
+          id: string
+          initial_balance: number
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          currency: Database['public']['Enums']['currency']
+          emoji?: string
+          id?: string
+          initial_balance?: number
+          name: string
+          user_id?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          currency?: Database['public']['Enums']['currency']
+          emoji?: string
+          id?: string
+          initial_balance?: number
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       budgets: {
         Row: {
           amount: number
@@ -113,8 +147,61 @@ export type Database = {
         }
         Relationships: []
       }
+      monthly_rules: {
+        Row: {
+          account_id: string
+          amount: number
+          category_id: string
+          currency: Database['public']['Enums']['currency']
+          description: string | null
+          id: string
+          next_on: string
+          starts_on: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          category_id: string
+          currency: Database['public']['Enums']['currency']
+          description?: string | null
+          id?: string
+          next_on?: string
+          starts_on: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          category_id?: string
+          currency?: Database['public']['Enums']['currency']
+          description?: string | null
+          id?: string
+          next_on?: string
+          starts_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'monthly_rules_account_fkey'
+            columns: ['account_id', 'currency', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id', 'currency', 'user_id']
+          },
+          {
+            foreignKeyName: 'monthly_rules_category_fkey'
+            columns: ['category_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'categories'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
       movements: {
         Row: {
+          account_id: string
           amount: number
           category_id: string
           created_at: string
@@ -126,6 +213,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          account_id: string
           amount: number
           category_id: string
           created_at?: string
@@ -136,6 +224,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          account_id?: string
           amount?: number
           category_id?: string
           created_at?: string
@@ -146,6 +235,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: 'movements_account_fkey'
+            columns: ['account_id', 'currency', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id', 'currency', 'user_id']
+          },
           {
             foreignKeyName: 'movements_category_fkey'
             columns: ['category_id', 'user_id']
@@ -230,6 +326,58 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      transfers: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: Database['public']['Enums']['currency']
+          description: string | null
+          from_account_id: string
+          id: string
+          occurred_on: string
+          to_account_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: Database['public']['Enums']['currency']
+          description?: string | null
+          from_account_id: string
+          id?: string
+          occurred_on: string
+          to_account_id: string
+          user_id?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: Database['public']['Enums']['currency']
+          description?: string | null
+          from_account_id?: string
+          id?: string
+          occurred_on?: string
+          to_account_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'transfers_from_account_fkey'
+            columns: ['from_account_id', 'currency', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id', 'currency', 'user_id']
+          },
+          {
+            foreignKeyName: 'transfers_to_account_fkey'
+            columns: ['to_account_id', 'currency', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id', 'currency', 'user_id']
+          },
+        ]
       }
       user_preferences: {
         Row: {

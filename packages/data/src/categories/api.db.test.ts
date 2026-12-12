@@ -157,8 +157,19 @@ describe('updateCategory', () => {
 
 /** Adds a movement straight to the database, so the category is in use. */
 async function addMovement(categoryId: string) {
+  const existing = await supabase.from('accounts').select('id').eq('name', 'Efectivo').maybeSingle()
+  const accountId =
+    existing.data?.id ??
+    (
+      await supabase
+        .from('accounts')
+        .insert({ name: 'Efectivo', currency: 'ARS' })
+        .select('id')
+        .single()
+    ).data?.id
   const { error } = await supabase.from('movements').insert({
     category_id: categoryId,
+    account_id: accountId ?? '',
     amount: 1000,
     currency: 'ARS',
     occurred_on: '2026-10-07',

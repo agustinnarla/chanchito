@@ -12,7 +12,16 @@ jest.mock('@/lib/supabase', () => ({
 
 jest.mock('@/data/api', () => {
   const { fakeData } = jest.requireActual('@/test/fake-data')
-  return { categoriesApi: fakeData.categoriesApi, movementsApi: fakeData.movementsApi }
+  return {
+    monthlyApi: {
+      list: jest.fn(async () => []),
+      schedule: jest.fn(async () => undefined),
+      cancel: jest.fn(async () => undefined),
+    },
+    accountsApi: fakeData.accountsApi,
+    categoriesApi: fakeData.categoriesApi,
+    movementsApi: fakeData.movementsApi,
+  }
 })
 
 // No retries in tests: a failing request shows its error right away.
@@ -27,3 +36,17 @@ beforeEach(() => {
   fakeAuth.reset()
   fakeData.reset()
 })
+
+jest.mock('@/features/planner/wallet', () => ({
+  wallet: {
+    resetUnless: jest.fn(),
+    widgetEnabled: jest.fn(() => false),
+    updateWidget: jest.fn(),
+    setWidgetVisible: jest.fn(),
+    disablePayments: jest.fn(),
+    enable: jest.fn(),
+    dismiss: jest.fn(),
+    settings: jest.fn(),
+    read: jest.fn(() => ({ enabled: false, granted: false, pending: [] })),
+  },
+}))

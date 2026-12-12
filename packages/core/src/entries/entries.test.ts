@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CryptoPurchase } from '../investments'
 import type { Movement, MovementCategory } from '../movements'
 import type { Contribution } from '../savings'
+import type { Transfer } from '../transfers'
 import { filterEntries, formatEntryAmount, groupEntriesByDay, monthEntries } from './entries'
 
 const sueldo: MovementCategory = {
@@ -32,6 +33,7 @@ const movement = (
   amount: { amount, currency: 'ARS' },
   occurredOn,
   description: null,
+  account: { id: 'a-cash', name: 'Efectivo', emoji: 'money_bag', archived: false },
   createdAt,
 })
 const contribution = (
@@ -53,6 +55,18 @@ const purchase = (id: string, cost: number, occurredOn: string): CryptoPurchase 
   occurredOn,
 })
 
+const BANK = { id: 'a-bank', name: 'Banco', emoji: 'bank', archived: false }
+const CASH = { id: 'a-cash', name: 'Efectivo', emoji: 'money_bag', archived: false }
+const transfer = (id: string, occurredOn: string, currency: 'ARS' | 'USD' = 'ARS'): Transfer => ({
+  id,
+  from: BANK,
+  to: CASH,
+  amount: { amount: 1000000, currency },
+  occurredOn,
+  description: null,
+  createdAt: `${occurredOn}T12:00:00Z`,
+})
+
 const data = {
   movements: [
     movement('m-sueldo', sueldo, 300000, '2026-10-01'),
@@ -71,9 +85,17 @@ const data = {
 }
 
 const ids = (entries: ReturnType<typeof monthEntries>) =>
-  entries.map((e) =>
-    e.kind === 'movement' ? e.movement.id : e.kind === 'saving' ? e.contribution.id : e.purchase.id,
-  )
+  entries.map((e) => {
+    if (e.kind === 'movement') return e.movement.id
+    if (e.kind === 'saving') return e.contribution.id
+    if (e.kind === 'transfer') return e.transfer.id
+    return e.purchase.id
+  })
+
+const withTransfers = {
+  ...data,
+  transfers: [transfer('t-1', '2026-10-07'), transfer('t-sept', '2026-09-30')],
+}
 
 describe('monthEntries', () => {
   it("brings the month's movements, contributions and purchases, newest day first", () => {
@@ -92,6 +114,56 @@ describe('monthEntries', () => {
     const saving = monthEntries(data, '2026-10').find((e) => e.kind === 'saving')
     expect(saving).toMatchObject({ kind: 'saving', goal: phone })
     expect(ids(monthEntries(data, '2026-10'))).not.toContain('a-lost')
+  })
+})
+
+describe('monthEntries with transfers', () => {
+  it("brings the month's transfers, after the movements of the same day", () => {
+    expect(ids(monthEntries(withTransfers, '2026-10'))).toEqual([
+      'a-2',
+      'm-super-2',
+      'm-super-1',
+      't-1',
+      'a-1',
+      'p-1',
+      'm-sueldo',
+    ])
+  })
+})
+
+describe('filterEntries with transfers and accounts', () => {
+  const entries = monthEntries(withTransfers, '2026-10')
+
+  it('keeps only transfers with "transfer"', () => {
+    expect(ids(filterEntries(entries, { kind: 'transfer' }))).toEqual(['t-1'])
+  })
+
+  it('leaves transfers out when filtering by category, expense, income or set-aside', () => {
+    expect(ids(filterEntries(entries, { categoryId: 'c-super' }))).not.toContain('t-1')
+    expect(ids(filterEntries(entries, { kind: 'expense' }))).not.toContain('t-1')
+    expect(ids(filterEntries(entries, { kind: 'income' }))).not.toContain('t-1')
+    expect(ids(filterEntries(entries, { kind: 'set-aside' }))).not.toContain('t-1')
+  })
+
+  it('keeps the movements and transfers of an account, without savings or investments', () => {
+    expect(ids(filterEntries(entries, { accountId: 'a-bank' }))).toEqual(['t-1'])
+    expect(ids(filterEntries(entries, { accountId: 'a-cash' }))).toEqual([
+      'm-super-2',
+      'm-super-1',
+      't-1',
+      'm-sueldo',
+    ])
+  })
+
+  it('filters transfers by currency', () => {
+    expect(ids(filterEntries(entries, { currency: 'USD' }))).not.toContain('t-1')
+  })
+
+  it('signs a transfer only when an account is in focus', () => {
+    const entry = entries.find((e) => e.kind === 'transfer')
+    expect(entry && formatEntryAmount(entry)).toBe('$ 10.000,00')
+    expect(entry && formatEntryAmount(entry, 'a-bank')).toBe('-$ 10.000,00')
+    expect(entry && formatEntryAmount(entry, 'a-cash')).toBe('+$ 10.000,00')
   })
 })
 

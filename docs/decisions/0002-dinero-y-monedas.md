@@ -18,3 +18,10 @@ Manejo pesos y dólares. Los errores de redondeo con decimales son inaceptables 
 - El modelo es simple y exacto.
 - No hay un "total en pesos" consolidado. Si se necesita, se agrega después con una tabla de cotizaciones y la elección explícita del tipo de cambio, sin cambiar lo existente.
 - Comprar dólares con pesos no es un gasto ni un ingreso. En el MVP no se modela; queda para cuando existan cuentas.
+
+## Actualización: cuentas (spec 015)
+
+- **Cada cuenta tiene una sola moneda** y **cada movimiento pertenece a una cuenta**. La moneda del movimiento es la de su cuenta; la base lo garantiza con una clave foránea compuesta `(account_id, currency, user_id)`.
+- **El saldo de una cuenta se calcula** (saldo inicial + ingresos − gastos ± transferencias, hasta hoy), en `packages/core`. Solo se guarda el saldo inicial; "Ajustar saldo" lo recalcula en vez de crear un movimiento de ajuste.
+- **Transferencias entre cuentas de la misma moneda:** no son gasto ni ingreso, así que no cambian el balance del mes ni los presupuestos.
+- Sigue sin haber conversión: comprar o vender dólares (una transferencia entre monedas, con dos montos) queda para una spec aparte.

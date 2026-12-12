@@ -35,11 +35,21 @@ describe('Layout', () => {
     expect(links).toEqual([
       'Inicio',
       'Movimientos',
+      'Calendario y fijos',
       'Balance',
       'Presupuestos',
       'Ahorros',
+      'Cuentas',
       'Categorías',
     ])
+  })
+
+  it('opens the calendar and fixed payments from home', async () => {
+    const { router } = renderApp('/')
+    await userEvent.click(await screen.findByRole('link', { name: /Calendario financiero/ }))
+    expect(await screen.findByRole('heading', { name: 'Calendario y fijos' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/calendario')
+    expect(screen.getByRole('button', { name: 'Programar un fijo' })).toBeInTheDocument()
   })
 
   it('navigates to each section and marks it as active', async () => {

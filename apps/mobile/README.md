@@ -30,3 +30,9 @@ Al terminar, EAS muestra un link y un QR para descargar el APK. En el celular: a
 
 - `assets/icon.png`, `assets/adaptive-icon.png` y `assets/adaptive-icon-monochrome.png`: el chanchito de Fluent Emoji 3D (Microsoft, MIT) sobre el fondo oscuro de la app.
 - Íconos de la interfaz (Material Symbols Rounded): agregar el nombre en `scripts/build-icons.mjs` y correr `pnpm --filter @chanchito/mobile icons`.
+
+## Calendario y widget
+
+Desde **Fijos y pagos → Calendario financiero** se pueden revisar los próximos doce meses. El widget y la detección de pagos requieren una compilación nativa con el módulo local de Android. Expo Go permite probar la agenda sin estas integraciones.
+
+Para verificar el widget, agregalo desde el lanzador de Android. Probá **Nuevo movimiento** con la app cerrada y con la app abierta. Activá el importe desde el calendario, guardá un gasto y volvé a Inicio. Comprobá que se actualice el estimado y que al cerrar sesión se oculte. El widget usa la última estimación calculada por la app y muestra la fecha del cálculo.

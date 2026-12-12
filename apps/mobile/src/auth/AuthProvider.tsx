@@ -2,6 +2,7 @@ import { signInWithPassword } from '@chanchito/data'
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { wallet } from '@/features/planner/wallet'
 import { supabase } from '@/lib/supabase'
 import { AuthContext, type AuthContextValue } from './auth-context'
 
@@ -14,19 +15,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
 
+    let changed = false
+    let owner: string | undefined
+    function accept(next: Session | null) {
+      if (!active) return
+      if (!next || owner !== next.user.id) queryClient.clear()
+      owner = next?.user.id
+      wallet?.resetUnless(owner ?? '')
+      setSession(next)
+      setLoading(false)
+    }
     void supabase.auth.getSession().then(({ data }) => {
-      if (active) {
-        setSession(data.session)
-        setLoading(false)
-      }
+      if (!changed) accept(data.session)
     })
 
     // Also fires when a refresh fails and the session ends, which takes the user back to login.
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       // Signed out: forget the cached data, so it's never shown to the next session.
-      if (!nextSession) queryClient.clear()
-      setSession(nextSession)
-      setLoading(false)
+      changed = true
+      accept(nextSession)
     })
 
     return () => {

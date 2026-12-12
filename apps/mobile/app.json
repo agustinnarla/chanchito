@@ -10,6 +10,7 @@
     "platforms": ["android"],
     "android": {
       "package": "com.agustinnarla.chanchito",
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",

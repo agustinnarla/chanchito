@@ -4,7 +4,10 @@
  */
 export const queryKeys = {
   categories: ['categories'],
+  /** Accounts, their balances' flows and the last used one (spec 015). */
+  accounts: ['accounts'],
   movements: ['movements'],
+  transfers: ['transfers'],
   budgets: ['budgets'],
   /** Goals and contributions: one root, so a change refreshes both. */
   savings: ['savings'],

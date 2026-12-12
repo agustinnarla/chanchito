@@ -1,5 +1,10 @@
 import {
   formatDate,
+  goalTip,
+  spendingTip,
+  todayIso,
+  addMonths,
+  formatMoney,
   formatMonthLabel,
   formatMonthName,
   monthMood,
@@ -15,6 +20,7 @@ import {
 } from '@chanchito/core'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Welcome } from '@/features/welcome/Welcome'
 import { AnimatedMoney } from '@/components/AnimatedMoney'
 import { CategoryEmoji } from '@/components/CategoryEmoji'
 import { Icon } from '@/components/Icon'
@@ -36,7 +42,7 @@ import { MovementItem } from '@/features/movements/MovementItem'
 import { SetAsideItem } from '@/features/movements/SetAsideItem'
 import { entryKey, useMonthEntries } from '@/features/movements/use-month-entries'
 import { usePurchases } from '@/features/investments/hooks'
-import { useContributions } from '@/features/savings/hooks'
+import { useContributions, useGoals } from '@/features/savings/hooks'
 import { useMonthParam } from '@/lib/use-month-param'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +58,8 @@ export function HomePage() {
   const [currency, setCurrency] = useState<Currency>('ARS')
   const summary = useMonthSummary(month)
   const movements = useMovements(month)
+  const previous = useMovements(addMonths(month, -1))
+  const goals = useGoals()
   const budgets = useBudgets(month)
   // This week's weekly budgets count when the month on screen is the current one (spec 013)
   const week = currentWeek()
@@ -93,14 +101,38 @@ export function HomePage() {
       saved: saved ?? { amount: 0, currency },
       invested: invested ?? { amount: 0, currency },
     })
+  const nearLimit = progress
+    .filter((p) => p.status === 'warning' && p.remaining.amount > 0)
+    .sort((a, b) => b.ratio - a.ratio)[0]
+  const contributionsList = contributions.data
+  const goalMessage =
+    contributionsList &&
+    goals.data
+      ?.filter((g) => g.savingCurrency === currency)
+      .map((g) => goalTip(g, contributionsList, todayIso()))
+      .find(Boolean)
+  const tip =
+    month === currentMonth()
+      ? nearLimit
+        ? 'Te quedan ' +
+          formatMoney(nearLimit.remaining) +
+          ' del presupuesto de ' +
+          nearLimit.budget.category.name +
+          ' este mes.'
+        : (movements.data &&
+            previous.data &&
+            spendingTip(movements.data, previous.data, todayIso(), currency)) ||
+          goalMessage
+      : null
   const isEmpty = mood?.kind === 'empty'
 
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Inicio</h1>
+      <Welcome />
 
       {mood ? (
-        <MoodGreeting mood={mood} month={month} />
+        <MoodGreeting mood={mood} month={month} tip={tip} />
       ) : (
         <div aria-hidden="true" className="flex items-center gap-4 px-1 py-1 sm:gap-5 sm:px-2">
           <Skeleton className="size-20 sm:size-24" />
@@ -111,7 +143,7 @@ export function HomePage() {
         </div>
       )}
 
-      <Panel data-tone={look?.tone ?? 'neutral'} className="mood-panel">
+      <Panel data-tone={look?.tone ?? 'neutral'} className="mood-panel @container">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <MonthNavigation month={month} onChange={goToMonth} />
           {!isEmpty && (
@@ -127,7 +159,7 @@ export function HomePage() {
         {summary.isPending ? (
           <Loading label="Cargando balance…" className="mt-7 space-y-3">
             <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-12 w-64 sm:h-14" />
+            <Skeleton className="h-12 w-64 max-w-full sm:h-14" />
             <div className="flex flex-wrap gap-3 pt-1">
               <Skeleton className="h-16 w-44 rounded-[20px]" />
               <Skeleton className="h-16 w-44 rounded-[20px]" />
@@ -147,8 +179,14 @@ export function HomePage() {
             {/* The mood's chip is its own term ("Estado"); the grid puts it next to the result's label */}
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5">
               {/* What's left after saving and investing (spec 012) */}
-              <dt className="row-start-1 text-[15px] text-muted-foreground">Te queda</dt>
-              <dd className="col-span-2 row-start-2 mt-1 font-mono text-5xl font-medium tracking-tight text-tone-strong transition-colors duration-500 sm:text-6xl">
+              <dt className="row-start-1 text-base font-semibold text-tone-strong">Te queda</dt>
+              <dd
+                className="col-span-2 row-start-2 mt-2 font-mono leading-tight font-medium tracking-tight text-tone-strong transition-colors duration-500 [overflow-wrap:anywhere]"
+                style={{
+                  // Fit the final monospaced amount throughout the count-up.
+                  fontSize: `clamp(1.5rem, ${155 / formatSignedMoney(left ?? summary.data[currency].net).length}cqi, 3.75rem)`,
+                }}
+              >
                 <AnimatedMoney money={left ?? summary.data[currency].net} signed />
               </dd>
               {look?.chip && (
@@ -170,7 +208,7 @@ export function HomePage() {
                 <span className="font-mono">{formatSignedMoney(summary.data[currency].net)}</span>
               </p>
             )}
-            <dl className="mt-6 flex flex-wrap gap-3">
+            <dl className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
               <Stat label="Ingresos" icon="south_west" highlight>
                 <AnimatedMoney money={summary.data[currency].income} />
               </Stat>
@@ -199,15 +237,31 @@ export function HomePage() {
         )}
       </Panel>
 
+      <Link
+        to="/calendario"
+        viewTransition
+        className="flex items-center gap-3 rounded-[24px] bg-surface-low p-4 font-semibold hover:bg-surface-high"
+      >
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground">
+          <Icon name="schedule" />
+        </span>
+        <span className="flex-1">
+          Calendario financiero
+          <span className="block text-sm font-normal text-muted-foreground">
+            Gastos e ingresos fijos y próximos vencimientos
+          </span>
+        </span>
+        <Icon name="chevron_right" />
+      </Link>
       {!isEmpty && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-4">
           <Panel className="px-3 sm:px-4">
-            <div className="flex items-center justify-between px-3 pb-2">
+            <div className="flex items-center justify-between gap-2 px-3 pb-3">
               <h2 className="text-lg font-semibold">Últimos movimientos</h2>
               <Link
                 viewTransition
                 to={`/movimientos?mes=${month}`}
-                className="rounded-full bg-surface px-4 py-2.5 text-sm font-semibold hover:bg-surface-high"
+                className="shrink-0 rounded-full bg-surface px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-surface-high"
               >
                 Ver todos
               </Link>
@@ -235,7 +289,8 @@ export function HomePage() {
                         </>
                       }
                     />
-                  ) : (
+                  ) : entry.kind === 'transfer' ? null : (
+                    // Inicio doesn't load transfers (spec 015); this only narrows the type
                     <SetAsideItem
                       key={entryKey(entry)}
                       entry={entry}
@@ -266,18 +321,20 @@ type StatProps = {
 /** An amount with its label in a tonal chip. */
 function Stat({ label, icon, highlight = false, children }: StatProps) {
   return (
-    <div className="flex items-center gap-3 rounded-[20px] bg-surface py-3 pr-5 pl-3">
+    <div className="flex items-center gap-3 rounded-[20px] bg-background/65 p-3">
       <span
         className={cn(
-          'flex size-10 items-center justify-center rounded-[14px]',
+          'flex size-10 shrink-0 items-center justify-center rounded-[14px]',
           highlight ? 'bg-active text-active-foreground' : 'bg-surface-high',
         )}
       >
         <Icon name={icon} className="size-5" />
       </span>
       <div>
-        <dt className="text-[13px] text-muted-foreground">{label}</dt>
-        <dd className="font-mono text-[17px] font-medium">{children}</dd>
+        <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+        <dd className="font-mono text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {children}
+        </dd>
       </div>
     </div>
   )
@@ -301,10 +358,13 @@ function EmptyMonth({ month, onCreate }: { month: string; onCreate: () => void }
         Cargar el primero
       </Button>
       <div>
-        <h2 className="mb-1 text-[15px] font-semibold">Ideas para empezar</h2>
-        <ul>
+        <h2 className="mb-3 text-[15px] font-semibold">Ideas para empezar</h2>
+        <ul className="grid gap-3 @3xl:grid-cols-3">
           {IDEAS.map((idea) => (
-            <li key={idea.emoji} className="flex items-center gap-3 py-1.5 text-sm">
+            <li
+              key={idea.emoji}
+              className="flex items-center gap-3 rounded-xl bg-background/65 p-3 text-sm font-medium"
+            >
               <Shaped shape="cookie" className="size-10" shapeClassName="bg-surface">
                 <CategoryEmoji emoji={idea.emoji} className="size-6" />
               </Shaped>

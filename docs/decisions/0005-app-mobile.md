@@ -4,7 +4,7 @@
 
 ## Contexto
 
-La spec 014 suma una app para Android, y la spec 015 va a leer las notificaciones de Mercado Pago para cargar los pagos sin depender de la memoria. El ADR 0001 ya preveía Expo y un `core` compartido, pero no decía dónde vive la capa de datos, cómo se testean las pantallas en React Native ni cómo se instala la app.
+La spec 014 suma una app para Android, y la spec 016 va a leer las notificaciones de Mercado Pago para cargar los pagos sin depender de la memoria. El ADR 0001 ya preveía Expo y un `core` compartido, pero no decía dónde vive la capa de datos, cómo se testean las pantallas en React Native ni cómo se instala la app.
 
 ## Decisión
 

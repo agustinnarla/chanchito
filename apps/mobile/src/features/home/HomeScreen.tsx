@@ -1,7 +1,8 @@
 import { currentMonth, formatMonthLabel, groupMovementsByDay, type Month } from '@chanchito/core'
 import { useState } from 'react'
-import { router } from 'expo-router'
+import { router, useIsFocused } from 'expo-router'
 import {
+  Image,
   ActivityIndicator,
   Pressable,
   RefreshControl,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useAuth } from '@/auth/auth-context'
+import { BRAND_IMAGES } from '@/components/brand-images'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
 import { Icon } from '@/components/Icon'
@@ -19,11 +21,14 @@ import { Screen } from '@/components/Screen'
 import { useMovements } from '@/features/movements/hooks'
 import { MovementItem } from '@/features/movements/MovementItem'
 import { useTheme } from '@/theme/use-theme'
+import { wallet } from '@/features/planner/wallet'
+import { WidgetSync } from '@/features/planner/Calendar'
 import { MonthSummary } from './MonthSummary'
 
 /** Inicio: one month at a time, with its result and its movements by day. */
 export function HomeScreen() {
-  const { signOut } = useAuth()
+  const focused = useIsFocused()
+  const { signOut, session } = useAuth()
   const { colors } = useTheme()
   const [month, setMonth] = useState<Month>(() => currentMonth())
   const movements = useMovements(month)
@@ -43,6 +48,9 @@ export function HomeScreen() {
 
   return (
     <Screen>
+      {focused && session && wallet?.widgetEnabled?.(session.user.id) && (
+        <WidgetSync user={session.user.id} />
+      )}
       <SectionList
         sections={sections}
         keyExtractor={(movement) => movement.id}
@@ -77,15 +85,29 @@ export function HomeScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.top}>
-              <AppText size="title" weight="bold">
+              <Image
+                source={BRAND_IMAGES.chanchito}
+                style={{ width: 36, height: 36 }}
+                accessible={false}
+              />
+              <AppText size="title" weight="bold" style={{ flex: 1 }}>
                 Chanchito
               </AppText>
+
               <IconButton icon="logout" label="Cerrar sesión" onPress={() => void signOut()} />
             </View>
-            <MonthNavigation month={month} onChange={setMonth} />
-            {movements.data && movements.data.length > 0 && (
-              <MonthSummary movements={movements.data} />
-            )}
+            <View style={{ borderRadius: 26, backgroundColor: colors.surfaceLow, padding: 8 }}>
+              <MonthNavigation month={month} onChange={setMonth} />
+              {movements.data && movements.data.length > 0 && (
+                <MonthSummary month={month} movements={movements.data} />
+              )}
+            </View>
+            <Button
+              label="Fijos y pagos"
+              variant="tonal"
+              icon="event"
+              onPress={() => router.push('/plan')}
+            />
           </View>
         }
         ListEmptyComponent={
@@ -127,8 +149,8 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   content: { paddingBottom: 96 },
   header: { gap: 8, paddingBottom: 8 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  day: { paddingTop: 12, paddingBottom: 4 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  day: { paddingTop: 12, paddingBottom: 8 },
   state: { paddingVertical: 32, gap: 12, alignItems: 'flex-start' },
   // Material 3 extended FAB, above the list's last row (content has room for it)
   fab: {
@@ -136,7 +158,7 @@ const styles = StyleSheet.create({
     right: 16,
     bottom: 16,
     minHeight: 56,
-    borderRadius: 16,
+    borderRadius: 28,
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',

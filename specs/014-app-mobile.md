@@ -4,7 +4,7 @@
 
 ## Objetivo
 
-Tener Chanchito en el celular (Android) para cargar un gasto en el momento, sin abrir la web. Es la base para la spec 015, que va a leer las notificaciones de Mercado Pago y armar una bandeja de movimientos pendientes de confirmar, así no hace falta acordarse de cargar cada pago.
+Tener Chanchito en el celular (Android) para cargar un gasto en el momento, sin abrir la web. Es la base para la spec 016, que va a leer las notificaciones de Mercado Pago y armar una bandeja de movimientos pendientes de confirmar, así no hace falta acordarse de cargar cada pago.
 
 ## Alcance
 
@@ -19,7 +19,7 @@ Tener Chanchito en el celular (Android) para cargar un gasto en el momento, sin 
 
 ### Fuera de alcance
 
-- Leer notificaciones de Mercado Pago y bandeja de pendientes (spec 015)
+- Leer notificaciones de Mercado Pago y bandeja de pendientes (spec 016)
 - iOS y publicar en Play Store
 - Crear, editar o archivar categorías; presupuestos, metas, apartado, bitcoin, gráficos de balance y apariencia (se siguen usando desde la web)
 - Filtros del listado
@@ -112,7 +112,7 @@ En mobile, el cliente de Supabase guarda la sesión con el `localStorage` de `ex
 ## Decisiones y notas
 
 - Primera versión mínima: lo que hace falta para cargar desde el celular. El resto se sigue usando desde la web.
-- Solo Android, porque la spec 015 necesita leer notificaciones de otras apps y iOS no lo permite.
+- Solo Android, porque la spec 016 necesita leer notificaciones de otras apps y iOS no lo permite.
 - La API de Mercado Pago se descartó para la carga automática: está pensada para cobrar y no documenta cómo listar los pagos que hace una cuenta personal.
 - Capa de datos compartida en `packages/data` en lugar de duplicarla en mobile: los errores en español y los tests de integración quedan en un solo lugar. `core` sigue sin Supabase, como pide el ADR 0001.
 - APK con EAS Build: compila en la nube de Expo y no hace falta instalar Android Studio. Las variables de entorno van en los perfiles de EAS, nunca en el repo.

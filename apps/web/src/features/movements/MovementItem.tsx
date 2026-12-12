@@ -16,13 +16,13 @@ type Props = {
 export function MovementItem({ movement, detail, actions }: Props) {
   const { category } = movement
   return (
-    <li className="group flex items-center gap-3.5 rounded-[20px] px-3 py-2.5 sm:px-3.5">
+    <li className="group @container flex items-center gap-3.5 rounded-[20px] px-3 py-2.5 sm:px-3.5">
       <Shaped shape="cookie" className="size-12" shapeClassName="shape-morph bg-surface">
         <CategoryEmoji emoji={category.emoji} />
       </Shaped>
       {/* On phones the amount goes under the name, so the name gets the whole width */}
-      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3.5">
-        <div className="min-w-0 sm:flex-1">
+      <div className="min-w-0 flex-1 @sm:flex @sm:items-center @sm:gap-3.5">
+        <div className="min-w-0 @sm:flex-1">
           <p className="truncate text-[15px] font-semibold">
             {category.name}
             {category.archived && (
@@ -33,7 +33,7 @@ export function MovementItem({ movement, detail, actions }: Props) {
         </div>
         <p
           className={cn(
-            'mt-0.5 font-mono text-[15px] font-medium whitespace-nowrap sm:mt-0',
+            'mt-0.5 font-mono text-[15px] font-medium [overflow-wrap:anywhere] @sm:mt-0',
             category.kind === 'income' && 'text-income',
           )}
         >

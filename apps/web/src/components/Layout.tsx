@@ -22,14 +22,16 @@ import { cn } from '@/lib/utils'
 const NAV_ITEMS: readonly { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Inicio', icon: 'home' },
   { to: '/movimientos', label: 'Movimientos', icon: 'receipt_long' },
+  { to: '/calendario', label: 'Calendario y fijos', icon: 'schedule' },
   { to: '/balance', label: 'Balance', icon: 'bar_chart' },
   { to: '/presupuestos', label: 'Presupuestos', icon: 'donut_large' },
   { to: '/ahorros', label: 'Ahorros', icon: 'savings' },
+  { to: '/cuentas', label: 'Cuentas', icon: 'account_balance_wallet' },
   { to: '/categorias', label: 'Categorías', icon: 'sell' },
 ]
 
 /** On phones, five tabs fit: these sections go under "Más" (spec 009). */
-const MORE_PATHS = ['/presupuestos', '/categorias']
+const MORE_PATHS = ['/calendario', '/presupuestos', '/cuentas', '/categorias']
 
 const LOGO = `${import.meta.env.BASE_URL}brand/chanchito.webp`
 
@@ -63,7 +65,7 @@ function DesktopLayout() {
     <div className="flex min-h-svh gap-4 p-4">
       <aside
         className={cn(
-          'sticky top-4 flex h-[calc(100svh-2rem)] shrink-0 flex-col gap-4 rounded-[28px] bg-surface-low px-3 py-4 transition-[width] duration-300 ease-emphasized',
+          'sticky top-4 flex h-[calc(100svh-2rem)] shrink-0 flex-col gap-4 overflow-y-auto rounded-[28px] bg-surface-low px-3 py-4 transition-[width] duration-300 ease-emphasized',
           // Minimized: a Material 3 navigation rail (spec 011)
           open ? 'w-64' : 'w-24',
         )}
@@ -107,7 +109,7 @@ function DesktopLayout() {
 
         <NewMovementButton compact={!open} />
 
-        <nav aria-label="Principal" className="flex flex-col gap-1">
+        <nav aria-label="Principal" className="flex shrink-0 flex-col gap-1">
           {NAV_ITEMS.map((item) => (
             <NavLink
               viewTransition
@@ -205,7 +207,7 @@ function PhoneLayout() {
 
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 bg-surface-low px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 rounded-t-2xl bg-surface-low px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         {NAV_ITEMS.filter((item) => !MORE_PATHS.includes(item.to)).map((item) => (
           <NavLink

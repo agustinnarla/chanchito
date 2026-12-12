@@ -47,6 +47,7 @@ function movement(
     occurredOn,
     description: null,
     category,
+    account: { id: 'a-cash', name: 'Efectivo', emoji: 'money_bag', archived: false },
     createdAt: '2026-10-07T12:00:00.000000+00:00',
   }
 }

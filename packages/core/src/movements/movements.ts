@@ -25,7 +25,8 @@ export function filterMovements(
     (m) =>
       (filters.kind === undefined || m.category.kind === filters.kind) &&
       (filters.categoryId === undefined || m.category.id === filters.categoryId) &&
-      (filters.currency === undefined || m.amount.currency === filters.currency),
+      (filters.currency === undefined || m.amount.currency === filters.currency) &&
+      (filters.accountId === undefined || m.account.id === filters.accountId),
   )
 }
 
