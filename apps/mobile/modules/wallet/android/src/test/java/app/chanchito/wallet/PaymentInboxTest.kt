@@ -15,8 +15,10 @@ class PaymentInboxTest {
     assertFalse(listener.disconnect(first))
     assertEquals("connected", listener.connection)
     assertTrue(listener.disconnect(second))
+    assertFalse(listener.disconnect(second))
     assertEquals("disconnected", listener.connection)
     assertTrue(listener.connect(second))
+    assertEquals("connected", listener.connection)
   }
   private val state = PaymentInbox().apply { enable("a", 10) }
   private val session = requireNotNull(state.activation)
@@ -46,6 +48,23 @@ class PaymentInboxTest {
     restored.record(session, "visible", 13, payment)
     assertTrue(restored.pending("a").isEmpty())
     assertEquals("repeated", restored.sources("a").first()["lastOutcome"])
+  }
+
+  @Test fun sameKeyAndAmountWhileVisibleTreatsEvenAnotherPurchaseAsRepeated() {
+    state.record(session, "shared", 11, payment)
+    state.record(session, "shared", 12, payment)
+    assertEquals("repeated", state.sources("a").first()["lastOutcome"])
+    assertEquals(11.0, state.pending("a").single()["timestamp"])
+  }
+
+  @Test fun savedNoticeCanBeProposedAgainAfterRemovalAndRepublicationWithNewTime() {
+    state.record(session, "shared", 11, payment)
+    val saved = state.pending("a").single()["id"] as String
+    state.dismiss("a", saved)
+    state.removed("shared")
+    state.record(session, "shared", 12, payment)
+    assertEquals("accepted", state.sources("a").first()["lastOutcome"])
+    assertNotEquals(saved, state.pending("a").single()["id"])
   }
 
   @Test fun activeIdentitySurvivesInboxLimit() {

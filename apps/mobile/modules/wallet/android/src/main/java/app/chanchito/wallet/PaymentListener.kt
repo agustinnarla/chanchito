@@ -1,7 +1,6 @@
 package app.chanchito.wallet
 
 import android.app.Notification
-import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.math.BigDecimal
@@ -93,17 +92,11 @@ class PaymentListener : NotificationListenerService() {
   }
 
   override fun onListenerDisconnected() {
-    if (!listener.disconnect(token)) return
-    if (withInbox { activation != null }) {
-      try {
-        requestRebind(ComponentName(this, PaymentListener::class.java))
-      } catch (_: SecurityException) {
-        // Permission may have been revoked. Only a callback can confirm connection.
-      }
-    }
+    listener.disconnect(token)
   }
 
   override fun onDestroy() {
+    // Also handle destruction without a callback. A second disconnect is harmless.
     listener.disconnect(token)
     super.onDestroy()
   }

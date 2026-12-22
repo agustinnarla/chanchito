@@ -33,11 +33,13 @@ jobs:
       - name: Generate the ignored Android project
         working-directory: apps/mobile
         run: pnpm exec expo prebuild --platform android --no-install
-      - name: Run Kotlin tests and require a parser test report
+      - name: Run Kotlin tests and require both suites to have tests
         working-directory: apps/mobile/android
         run: |
           ./gradlew :wallet:testDebugUnitTest --no-daemon --max-workers=2
-          grep -Eq 'tests="[1-9][0-9]*"' ../modules/wallet/android/build/test-results/testDebugUnitTest/TEST-app.chanchito.wallet.PaymentParserTest.xml
+          reports=../modules/wallet/android/build/test-results/testDebugUnitTest
+          grep -Eq 'tests="[1-9][0-9]*"' "$reports/TEST-app.chanchito.wallet.PaymentInboxTest.xml"
+          grep -Eq 'tests="[1-9][0-9]*"' "$reports/TEST-app.chanchito.wallet.PaymentParserTest.xml"
 
   ci:
     name: ci
