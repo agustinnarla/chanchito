@@ -11,25 +11,18 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class WalletModule : Module() {
   private val context: Context get() = requireNotNull(appContext.reactContext)
 
-  private fun clearInbox(user: String) {
-    val prefs = context.inbox()
-    synchronized(prefs) {
-      if (prefs.getString("owner", null) != user) prefs.edit().clear().apply()
+  // Expo can deliver the initial foreground event on the JS thread.
+  private fun secureWindow() {
+    appContext.currentActivity?.let { activity ->
+      activity.runOnUiThread { activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
   }
 
   override fun definition() = ModuleDefinition {
     Name("ChanchitoWallet")
 
-    OnCreate {
-      appContext.currentActivity?.let { activity ->
-        activity.runOnUiThread { activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-      }
-    }
-
-    OnActivityEntersForeground {
-      appContext.currentActivity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
+    OnCreate { secureWindow() }
+    OnActivityEntersForeground { secureWindow() }
 
     Function("widgetEnabled") { user: String ->
       user.isNotBlank() && context.widgetPrefs().getString("owner", null) == user
@@ -56,21 +49,15 @@ class WalletModule : Module() {
         widget.edit().clear().apply()
         DailyWidget.refresh(context)
       }
-      clearInbox(user)
+      context.withInbox { resetUnless(user) }
     }
 
     Function("disablePayments") {
-      clearInbox("")
+      context.withInbox { resetUnless("") }
     }
 
     Function("enable") { user: String ->
-      val prefs = context.inbox()
-      synchronized(prefs) {
-        if (user.isNotBlank() && prefs.getString("owner", null) != user) {
-          prefs.edit().clear().putString("owner", user).apply()
-        }
-        Unit
-      }
+      context.withInbox { enable(user, System.currentTimeMillis()) }
     }
 
     Function("settings") {
@@ -80,23 +67,20 @@ class WalletModule : Module() {
     }
 
     Function("read") { user: String ->
-      val prefs = context.inbox()
-      val enabled = prefs.getString("owner", null) == user
       val granted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-      val pending = if (!enabled) emptyList() else prefs.all.filterKeys { it != "owner" }.mapNotNull { (id, raw) ->
-        val parts = raw.toString().split('|')
-        if (parts.size !in 3..4) null else mapOf("id" to id, "timestamp" to parts[0].toDouble(),
-          "merchant" to parts.getOrNull(3).orEmpty(), "source" to parts[1], "cents" to parts[2].toDouble())
+      context.withInbox {
+        mapOf("enabled" to enabled(user), "granted" to granted, "pending" to pending(user))
       }
-      mapOf("enabled" to enabled, "granted" to granted,
-        "pending" to pending.sortedByDescending { it["timestamp"] as Double })
+    }
+
+    Function("diagnostics") { user: String ->
+      context.withInbox {
+        mapOf("connection" to PaymentListener.connection, "sources" to sources(user))
+      }
     }
 
     Function("dismiss") { user: String, id: String ->
-      val prefs = context.inbox()
-      if (prefs.getString("owner", null) == user && id != "owner") {
-        prefs.getString(id, null)?.let { prefs.edit().putString(id, it.substringBefore('|')).apply() }
-      }
+      context.withInbox { dismiss(user, id) }
     }
   }
 }

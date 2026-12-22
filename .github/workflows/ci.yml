@@ -14,6 +14,33 @@ permissions:
   contents: read
 
 jobs:
+  wallet:
+    name: Android wallet unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the ignored Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+      - name: Run Kotlin tests and require both suites to have tests
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew :wallet:testDebugUnitTest --no-daemon --max-workers=2
+          reports=../modules/wallet/android/build/test-results/testDebugUnitTest
+          grep -Eq 'tests="[1-9][0-9]*"' "$reports/TEST-app.chanchito.wallet.PaymentInboxTest.xml"
+          grep -Eq 'tests="[1-9][0-9]*"' "$reports/TEST-app.chanchito.wallet.PaymentParserTest.xml"
+
   ci:
     name: ci
     runs-on: ubuntu-latest
@@ -67,6 +94,9 @@ jobs:
 
       - name: Start local Supabase (applies migrations)
         run: pnpm --filter @chanchito/supabase exec supabase start --workdir .. -x studio,mailpit,imgproxy,supavisor
+
+      - name: pgTAP on the isolated local database
+        run: pnpm --filter @chanchito/supabase exec supabase test db --local --workdir ..
 
       - name: RLS, constraint and data layer tests
         run: pnpm test:db

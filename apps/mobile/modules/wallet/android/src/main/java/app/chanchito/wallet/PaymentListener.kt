@@ -1,13 +1,9 @@
 package app.chanchito.wallet
 
 import android.app.Notification
-import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import java.security.MessageDigest
 import java.math.BigDecimal
-
-internal fun Context.inbox() = getSharedPreferences("wallet", Context.MODE_PRIVATE)
 
 internal object PaymentParser {
   private val confirmed = Regex("""\b(pagaste|compraste|pago (realizado|aprobado|exitoso)|compra (aprobada|realizada)|realizaste (una compra|un pago)|consumo (aprobado|realizado))\b""")
@@ -16,49 +12,118 @@ internal object PaymentParser {
 
   // Accept only a short store name at the end of a confirmed purchase.
   private val store = Regex("""(?i)\ben\s+([\p{L}][\p{L} &'-]{1,39})[.!]?$""")
-  fun merchant(message: String): String? {
-    if (cents(message) == null) return null
+
+  private fun storeName(message: String): String? {
     val name = store.find(message.trim())?.groupValues?.get(1)?.trim() ?: return null
     if (name.split(' ').size > 4 || name.lowercase().startsWith("tu ")) return null
     return name
   }
 
-  fun cents(message: String): Long? {
+  fun source(app: String) = when (app) {
+    "com.mosync.app_Banco_Galicia" -> "Galicia"
+    "com.mercadopago.wallet" -> "Mercado Pago"
+    else -> null
+  }
+
+  fun decide(app: String, title: String, body: String, summary: Boolean = false): Decision? {
+    val source = source(app) ?: return null
+    return if (summary) Decision(source, NoticeOutcome.group_summary) else parse(source, title, body)
+  }
+
+  private fun parse(source: String, title: String, body: String): Decision {
+    val message = "$title $body".take(1024)
     val text = message.lowercase().replace('\u00a0', ' ')
-    if (!confirmed.containsMatchIn(text) || excluded.containsMatchIn(text)) return null
-    val value = price.findAll(text).singleOrNull()?.groupValues?.get(1) ?: return null
-    val amount = value.replace(".", "").replace(',', '.').toBigDecimalOrNull() ?: return null
-    if (amount <= BigDecimal.ZERO || amount > BigDecimal("90071992547409.91")) return null
-    return amount.movePointRight(2).longValueExact()
+    if (text.isBlank()) return Decision(source, NoticeOutcome.no_text)
+    if (!confirmed.containsMatchIn(text)) return Decision(source, NoticeOutcome.not_confirmed)
+    if (excluded.containsMatchIn(text)) return Decision(source, NoticeOutcome.excluded)
+    val prices = price.findAll(text).take(2).toList()
+    if (prices.size > 1) return Decision(source, NoticeOutcome.multiple_amounts)
+    val amount = prices.firstOrNull()?.groupValues?.get(1)
+      ?.replace(".", "")?.replace(',', '.')?.toBigDecimalOrNull()
+    if (amount == null || amount <= BigDecimal.ZERO || amount > BigDecimal("90071992547409.91"))
+      return Decision(source, NoticeOutcome.no_amount)
+    return Decision(source, NoticeOutcome.accepted, amount.movePointRight(2).longValueExact(), storeName(message))
+  }
+}
+
+// Android delivers listener callbacks on the main thread (minSdk 24).
+// Keep an identity token, never a reference to the service.
+internal class ListenerState {
+  @Volatile var connection = "unknown"
+    private set
+  private var current: Any? = null
+
+  fun owns(token: Any) = current === token
+
+  fun connect(token: Any): Boolean {
+    if (owns(token)) return false
+    current = token
+    connection = "connected"
+    return true
+  }
+
+  fun disconnect(token: Any): Boolean {
+    if (!owns(token)) return false
+    current = null
+    connection = "disconnected"
+    return true
   }
 }
 
 class PaymentListener : NotificationListenerService() {
+  companion object {
+    private val listener = ListenerState()
+    val connection get() = listener.connection
+  }
+
+  private val token = Any()
+
+  override fun onListenerConnected() {
+    if (!listener.connect(token)) return
+    val session = withInbox { activation } ?: return
+    val active = try {
+      activeNotifications ?: return
+    } catch (_: SecurityException) {
+      return
+    }
+    val supported = active.filter { PaymentParser.source(it.packageName) != null }
+    withInbox { reconcile(session, supported.mapTo(mutableSetOf()) { it.key }) }
+    supported.sortedBy { it.postTime }.forEach { process(session, it) }
+  }
+
+  override fun onListenerDisconnected() {
+    listener.disconnect(token)
+  }
+
+  override fun onDestroy() {
+    // Also handle destruction without a callback. A second disconnect is harmless.
+    listener.disconnect(token)
+    super.onDestroy()
+  }
+
+  override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    if (listener.owns(token) && PaymentParser.source(sbn.packageName) != null) {
+      withInbox { removed(sbn.key) }
+    }
+  }
+
   override fun onNotificationPosted(sbn: StatusBarNotification) {
-    val source = when (sbn.packageName) {
-      "com.mosync.app_Banco_Galicia" -> "Galicia"
-      "com.mercadopago.wallet" -> "Mercado Pago"
-      else -> return
-    }
-    val prefs = inbox()
-    val owner = prefs.getString("owner", null) ?: return
-    if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-    val extras = sbn.notification.extras ?: return
-    val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
-    val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT) ?: ""
-    val message = "$title $body".take(1024)
-    val cents = PaymentParser.cents(message) ?: return
-    val merchant = PaymentParser.merchant(message).orEmpty()
-    // Only store the minimum for review. Never persist a notification's text.
-    val key = MessageDigest.getInstance("SHA-256")
-      .digest("${sbn.key}:${sbn.notification.`when`}:$cents".toByteArray())
-      .joinToString("") { "%02x".format(it) }
-    synchronized(prefs) {
-      if (prefs.getString("owner", null) != owner || prefs.contains(key)) return
-      val editor = prefs.edit()
-      prefs.all.filterKeys { it != "owner" }.entries.sortedByDescending { it.value.toString() }
-        .drop(99).forEach { editor.remove(it.key) }
-      editor.putString(key, "${sbn.postTime}|$source|$cents|$merchant").apply()
-    }
+    if (!listener.owns(token) || PaymentParser.source(sbn.packageName) == null) return
+    val session = withInbox { activation } ?: return
+    process(session, sbn)
+  }
+
+  private fun process(session: String, sbn: StatusBarNotification) {
+    if (!withInbox { eligible(session, sbn.postTime) }) return
+    val summary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+    val extras = if (summary) null else sbn.notification.extras
+    val decision = try {
+      val title = extras?.getCharSequence(Notification.EXTRA_TITLE)
+      val body = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras?.getCharSequence(Notification.EXTRA_TEXT)
+      PaymentParser.decide(sbn.packageName, title?.toString().orEmpty(), body?.toString().orEmpty(), summary)
+    } catch (_: android.os.BadParcelableException) {
+      PaymentParser.decide(sbn.packageName, "", "")
+    } ?: return
+    withInbox { record(session, sbn.key, sbn.postTime, decision) }
   }
 }
