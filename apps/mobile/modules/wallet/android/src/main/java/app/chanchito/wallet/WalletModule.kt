@@ -18,18 +18,18 @@ class WalletModule : Module() {
     }
   }
 
+  // Expo can deliver the initial foreground event on the JS thread.
+  private fun secureWindow() {
+    appContext.currentActivity?.let { activity ->
+      activity.runOnUiThread { activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ChanchitoWallet")
 
-    OnCreate {
-      appContext.currentActivity?.let { activity ->
-        activity.runOnUiThread { activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-      }
-    }
-
-    OnActivityEntersForeground {
-      appContext.currentActivity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
+    OnCreate { secureWindow() }
+    OnActivityEntersForeground { secureWindow() }
 
     Function("widgetEnabled") { user: String ->
       user.isNotBlank() && context.widgetPrefs().getString("owner", null) == user
