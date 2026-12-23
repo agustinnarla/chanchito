@@ -15,6 +15,8 @@ type Props = {
   disabled?: boolean
   /** Shows a spinner and ignores presses, keeping the label for screen readers. */
   loading?: boolean
+  /** For a button that opens and closes a section. */
+  expanded?: boolean
 }
 
 /** A Material 3 pill button. */
@@ -26,6 +28,7 @@ export function Button({
   icon,
   disabled = false,
   loading = false,
+  expanded,
 }: Props) {
   const { colors } = useTheme()
   const palette = {
@@ -40,7 +43,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={{ disabled: inactive, busy: loading, expanded }}
       disabled={inactive}
       onPress={onPress}
       android_ripple={{ color: colors.border, borderless: false }}

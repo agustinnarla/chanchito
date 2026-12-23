@@ -5,7 +5,7 @@ import { Alert, AppState, View } from 'react-native'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
 import { useTheme } from '@/theme/use-theme'
-import { wallet, type Payment, type PaymentDiagnostics } from './wallet'
+import { wallet, type NoticeOutcome, type Payment, type PaymentDiagnostics } from './wallet'
 
 type Reader =
   | { kind: 'missing' }
@@ -23,6 +23,28 @@ const CONNECTION = {
   unknown: 'Esperando conexión',
   disconnected: 'Servicio desconectado, esperando conexión',
   connected: 'Lectura conectada',
+}
+
+const OUTCOMES: Record<NoticeOutcome, string> = {
+  accepted: 'Se creó una propuesta para revisar.',
+  repeated: 'Ya se había procesado.',
+  group_summary: 'Era un resumen de varios avisos.',
+  no_text: 'El aviso no tenía texto.',
+  not_confirmed: 'No confirmaba un pago.',
+  excluded: 'Parecía otro tipo de aviso, no un pago.',
+  no_amount: 'No encontramos un importe en pesos.',
+  multiple_amounts: 'Tenía más de un importe.',
+}
+
+/** A newer module could report an outcome this version doesn't know. */
+const outcomeText = (outcome: NoticeOutcome | null) =>
+  (outcome && OUTCOMES[outcome]) || 'No se pudo interpretar.'
+
+/** 'dd/mm/aaaa hh:mm', in the phone's time. */
+function formatDateTime(timestamp: number) {
+  const date = new Date(timestamp)
+  const time = [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0'))
+  return `${formatDate(todayIso(date))} ${time.join(':')}`
 }
 
 function readDiagnostics(user: string) {
@@ -68,6 +90,7 @@ export function PaymentReader({ user }: { user: string }) {
   const { colors } = useTheme()
   const [reader, setReader] = useState(() => readReader(user))
   const [actionError, setActionError] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const refresh = useCallback(() => setReader(readReader(user)), [user])
   useFocusEffect(
     useCallback(() => {
@@ -208,6 +231,30 @@ export function PaymentReader({ user }: { user: string }) {
       )}
       {state?.granted && (
         <Button label="Permisos de Android" variant="text" onPress={openSettings} />
+      )}
+      {state?.enabled && typeof state.diagnostics === 'object' && (
+        <>
+          <Button
+            label={expanded ? 'Ocultar diagnóstico' : 'Ver diagnóstico'}
+            expanded={expanded}
+            variant="text"
+            onPress={() => setExpanded(!expanded)}
+          />
+          {expanded &&
+            state.diagnostics.sources.map((s) => (
+              <View key={s.source} style={card}>
+                <AppText weight="bold">{s.source}</AppText>
+                {s.lastNoticeAt === null ? (
+                  <AppText>Todavía no llegó ningún aviso.</AppText>
+                ) : (
+                  <>
+                    <AppText muted>Último aviso: {formatDateTime(s.lastNoticeAt)}</AppText>
+                    <AppText>{outcomeText(s.lastOutcome)}</AppText>
+                  </>
+                )}
+              </View>
+            ))}
+        </>
       )}
     </>
   )
