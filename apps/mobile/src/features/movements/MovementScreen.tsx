@@ -253,6 +253,8 @@ function Editor({
             onPress: () => {
               // Saved while the dialog was open: the screen already closed itself.
               if (saved.current) return
+              // Failed while the dialog was open: leaving hides the form's error, so say it.
+              if (!submitting.current) sayItFailed()
               left.current = true
               leave()
             },
@@ -266,6 +268,10 @@ function Editor({
       { text: 'Descartar', style: 'destructive', onPress: leave },
     ])
   })
+
+  function sayItFailed() {
+    ToastAndroid.show(`No se pudo guardar el ${noun}.`, ToastAndroid.LONG)
+  }
 
   /** Says what happened and closes the screen, unless it was already left. */
   function finish(message: string, duration: number = ToastAndroid.SHORT) {
@@ -306,8 +312,7 @@ function Editor({
     submitting.current = false
     if (payment) finishSaving(user, payment.id)
     // On screen, the form shows the error itself.
-    if (left.current || !mounted.current)
-      ToastAndroid.show(`No se pudo guardar el ${noun}.`, ToastAndroid.LONG)
+    if (left.current || !mounted.current) sayItFailed()
   }
 
   function submit(input: MovementInput) {

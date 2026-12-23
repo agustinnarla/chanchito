@@ -659,6 +659,20 @@ describe('leaving while saving', () => {
     expect(onPlanner()).toBeOnTheScreen()
   })
 
+  it('says it failed when leaving from a dialog that was open as it failed', async () => {
+    const request = await savePayment()
+    await close()
+    await request.reject()
+    expect(toast).not.toHaveBeenCalled()
+
+    await answerAlert('Salir igual')
+
+    expect(toast.mock.calls).toEqual([['No se pudo guardar el movimiento.', ToastAndroid.LONG]])
+    expect(onPlanner()).toBeOnTheScreen()
+    expect(dismiss()).not.toHaveBeenCalled()
+    expect(reviewButton()).toBeEnabled()
+  })
+
   it('does not navigate again from the dialog once saved', async () => {
     const request = await savePayment()
     await close()
