@@ -107,7 +107,10 @@ it('signs in from the keyboard', async () => {
 })
 
 describe('payment reader and session', () => {
-  const resetUnless = () => jest.mocked(wallet!.resetUnless)
+  function resetUnless() {
+    if (!wallet) throw new Error('Missing wallet mock')
+    return jest.mocked(wallet.resetUnless)
+  }
 
   afterEach(() => resetUnless().mockReset())
 

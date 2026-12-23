@@ -351,8 +351,12 @@ describe('reviewing a detected payment', () => {
     cents: 12345,
   }
   const inbox = { enabled: true, granted: true, pending: [payment] }
-  const read = () => jest.mocked(wallet!.read)
-  const dismiss = () => jest.mocked(wallet!.dismiss)
+  function native() {
+    if (!wallet) throw new Error('Missing wallet mock')
+    return wallet
+  }
+  const read = () => jest.mocked(native().read)
+  const dismiss = () => jest.mocked(native().dismiss)
 
   beforeEach(() => read().mockReturnValue(inbox))
   afterEach(() => {

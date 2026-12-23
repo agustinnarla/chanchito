@@ -302,10 +302,11 @@ describe('lectura de pagos', () => {
     'No hay avisos guardados. Puede que falten pagos mientras la lectura no esté conectada.'
 
   // Kept from the start: two tests take the module, or one of its functions, away.
-  const reader = wallet!
+  const reader = wallet
+  if (!reader?.diagnostics) throw new Error('Missing wallet mock')
   const mocks = {
     read: jest.mocked(reader.read),
-    diagnostics: jest.mocked(reader.diagnostics!),
+    diagnostics: jest.mocked(reader.diagnostics),
     enable: jest.mocked(reader.enable),
     settings: jest.mocked(reader.settings),
     dismiss: jest.mocked(reader.dismiss),
