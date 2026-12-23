@@ -44,13 +44,16 @@ export function MovementScreen() {
 
   const user = useAuth().session?.user.id ?? ''
   const monthly = !editing && params.fijo === '1' && !params.pago
-  const pending = !editing && params.pago ? (wallet?.read(user).pending ?? []) : []
+  const reviewing = !editing && !!params.pago
+  // Read once per screen (and on retry), so a later failure never replaces an open form.
+  const [inbox, setInbox] = useState(() => readPending(user, reviewing))
+  const pending = inbox ?? []
   const payment = pending.find((p) => p.id === params.pago)
   const title = editing
     ? 'Editar movimiento'
     : monthly
       ? 'Nuevo fijo'
-      : payment
+      : payment || (reviewing && !inbox)
         ? 'Revisar pago'
         : 'Nuevo movimiento'
   const loading =
@@ -99,6 +102,17 @@ export function MovementScreen() {
         <AppText muted style={styles.state}>
           No encontramos ese movimiento. Puede que se haya eliminado.
         </AppText>
+      ) : params.pago && !inbox ? (
+        <View style={styles.state}>
+          <AppText accessibilityRole="alert" color={colors.destructive}>
+            No pudimos abrir el pago.
+          </AppText>
+          <Button
+            label="Reintentar"
+            variant="tonal"
+            onPress={() => setInbox(readPending(user, reviewing))}
+          />
+        </View>
       ) : params.pago && !payment ? (
         <AppText>Este pago ya no está pendiente.</AppText>
       ) : payment && !accounts.data?.some((a) => !a.archived && a.currency === 'ARS') ? (
@@ -122,6 +136,16 @@ export function MovementScreen() {
       )}
     </Screen>
   )
+}
+
+/** Pending payments to review, or null when the phone's inbox can't be read. */
+function readPending(user: string, reviewing: boolean): Payment[] | null {
+  if (!reviewing) return []
+  try {
+    return wallet?.read(user).pending ?? []
+  } catch {
+    return null
+  }
 }
 
 type EditorProps = {
@@ -188,21 +212,31 @@ function Editor({
     ])
   })
 
-  function finish(message: string) {
+  function finish(message: string, duration: number = ToastAndroid.SHORT) {
     setDone(true)
     disablePrevention()
-    ToastAndroid.show(message, ToastAndroid.SHORT)
+    ToastAndroid.show(message, duration)
     if (router.canGoBack()) router.back()
     else router.replace('/')
   }
 
   function submit(input: MovementInput) {
+    // Once saved, this form must never create a second movement.
+    if (done) return
     if (monthly) {
       schedule.mutate(input, { onSuccess: () => finish('Fijo programado') })
       return
     }
     const onSuccess = () => {
-      if (payment) wallet?.dismiss(user, payment.id)
+      try {
+        if (payment) wallet?.dismiss(user, payment.id)
+      } catch {
+        finish(
+          'Movimiento guardado. No pudimos quitar el aviso: descartalo desde Fijos y pagos.',
+          ToastAndroid.LONG,
+        )
+        return
+      }
       finish('Movimiento guardado')
     }
     if (movement) {
@@ -259,7 +293,7 @@ function Editor({
         movement={movement}
         values={values}
         onValuesChange={setValues}
-        saving={save.isPending}
+        saving={save.isPending || done}
         saveError={(save.error ?? remove.error)?.message ?? null}
         onSubmit={submit}
         onDelete={movement ? confirmDelete : undefined}

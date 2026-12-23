@@ -2,6 +2,7 @@ import type { FakeDataSeed } from '@chanchito/data/testing'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { Alert, ToastAndroid, type AlertButton } from 'react-native'
+import { wallet } from '@/features/planner/wallet'
 import { fakeData } from '@/test/fake-data'
 import { setToday } from '@/test/clock'
 import { renderApp } from '@/test/render-app'
@@ -339,5 +340,101 @@ describe('editing', () => {
     expect(
       await screen.findByText('No encontramos ese movimiento. Puede que se haya eliminado.'),
     ).toBeOnTheScreen()
+  })
+})
+
+describe('reviewing a detected payment', () => {
+  const payment = {
+    id: 'notice',
+    source: 'Galicia',
+    timestamp: new Date(2026, 9, 14, 17).getTime(),
+    cents: 12345,
+  }
+  const inbox = { enabled: true, granted: true, pending: [payment] }
+  const read = () => jest.mocked(wallet!.read)
+  const dismiss = () => jest.mocked(wallet!.dismiss)
+
+  beforeEach(() => read().mockReturnValue(inbox))
+  afterEach(() => {
+    read().mockReset().mockReturnValue({ enabled: false, granted: false, pending: [] })
+    dismiss().mockReset()
+  })
+
+  async function openPayments() {
+    await renderApp()
+    await userEvent.press(await screen.findByRole('button', { name: 'Fijos y pagos' }))
+    return screen.findByRole('button', { name: /^Revisar pago/ })
+  }
+
+  async function openPayment() {
+    await userEvent.press(await openPayments())
+    await screen.findByRole('header', { name: 'Revisar pago' })
+  }
+
+  async function save() {
+    await userEvent.press(screen.getByRole('radio', { name: 'Supermercado' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
+  }
+
+  const seedPesos = () => fakeData.reset({ ...seed, accounts: [{ name: 'Banco' }], movements: [] })
+
+  it('closes and warns, saving only once, when the notice cannot be removed', async () => {
+    seedPesos()
+    dismiss().mockImplementation(() => {
+      throw new Error('native')
+    })
+    await openPayment()
+
+    await save()
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'Movimiento guardado. No pudimos quitar el aviso: descartalo desde Fijos y pagos.',
+        ToastAndroid.LONG,
+      ),
+    )
+    expect(screen.queryByRole('header', { name: 'Revisar pago' })).not.toBeOnTheScreen()
+    expect(fakeData.movements()).toHaveLength(1)
+  })
+
+  it('keeps the notice and the form when saving fails', async () => {
+    seedPesos()
+    await openPayment()
+    fakeData.setOffline(true)
+
+    await save()
+
+    expect(await screen.findByRole('alert')).toBeOnTheScreen()
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('123,45')
+    expect(dismiss()).not.toHaveBeenCalled()
+  })
+
+  it('offers to retry when the notice cannot be read', async () => {
+    seedPesos()
+    const button = await openPayments()
+    read().mockImplementation(() => {
+      throw new Error('native')
+    })
+    await userEvent.press(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos abrir el pago.', {
+      exact: false,
+    })
+    read().mockReturnValue(inbox)
+    await userEvent.press(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByLabelText('Monto')).toHaveDisplayValue('123,45')
+  })
+
+  it('keeps an open form, with what was typed, if reading starts failing', async () => {
+    seedPesos()
+    await openPayment()
+    read().mockImplementation(() => {
+      throw new Error('native')
+    })
+
+    await userEvent.type(screen.getByLabelText('Descripción (opcional)'), ' centro')
+
+    expect(screen.getByLabelText('Descripción (opcional)')).toHaveDisplayValue('Galicia centro')
   })
 })
