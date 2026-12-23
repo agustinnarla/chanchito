@@ -1,8 +1,8 @@
-import { formatDate, formatSignedMoney, todayIso } from '@chanchito/core'
+import { formatDate, formatSignedMoney } from '@chanchito/core'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
-import { Alert, AppState, ScrollView, View } from 'react-native'
+import { router } from 'expo-router'
+import { useState } from 'react'
+import { Alert, ScrollView, View } from 'react-native'
 import { useAuth } from '@/auth/auth-context'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
@@ -11,8 +11,8 @@ import { Screen } from '@/components/Screen'
 import { monthlyApi } from '@/data/api'
 import { useTheme } from '@/theme/use-theme'
 import { Calendar } from './Calendar'
+import { PaymentReader } from './PaymentReader'
 import { rulesQuery } from './queries'
-import { wallet } from './wallet'
 
 export function PlannerScreen() {
   const { colors } = useTheme()
@@ -24,17 +24,6 @@ export function PlannerScreen() {
     mutationFn: monthlyApi.cancel,
     onSuccess: () => client.invalidateQueries({ queryKey: ['monthly'] }),
   })
-  const [state, setState] = useState(() => wallet?.read(user))
-  const refresh = useCallback(() => setState(wallet?.read(user)), [user])
-  useFocusEffect(
-    useCallback(() => {
-      refresh()
-      const sub = AppState.addEventListener('change', (s) => {
-        if (s === 'active') refresh()
-      })
-      return () => sub.remove()
-    }, [refresh]),
-  )
   const card = { padding: 16, borderRadius: 22, gap: 8, backgroundColor: colors.surfaceLow }
   return (
     <Screen>
@@ -44,7 +33,7 @@ export function PlannerScreen() {
           label="Cerrar"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         />
-        <AppText size="title" weight="bold">
+        <AppText accessibilityRole="header" size="title" weight="bold" style={{ flexShrink: 1 }}>
           Fijos y pagos
         </AppText>
       </View>
@@ -59,7 +48,9 @@ export function PlannerScreen() {
           <Calendar user={user} />
         ) : (
           <>
-            <AppText weight="bold">Movimientos mensuales</AppText>
+            <AppText accessibilityRole="header" weight="bold">
+              Movimientos mensuales
+            </AppText>
             <Button
               label="Programar un fijo"
               icon="event"
@@ -125,89 +116,7 @@ export function PlannerScreen() {
                 </View>
               )
             })}
-            <AppText weight="bold">Galicia y Mercado Pago</AppText>
-            <AppText muted>
-              Android permite leer las notificaciones de todas las apps. Chanchito filtra las de
-              estas dos billeteras y guarda en este teléfono hasta 100 avisos de pago en pesos con
-              origen, fecha, importe y comercio cuando se reconoce. Revisalos antes de guardarlos
-              para evitar duplicados.
-            </AppText>
-            {!wallet || !state ? (
-              <AppText>Necesitás la versión de Android con el lector de pagos.</AppText>
-            ) : (
-              <>
-                {(!state.enabled || !state.granted) && (
-                  <Button
-                    variant="tonal"
-                    label="Activar lectura de pagos"
-                    onPress={() => {
-                      if (!user) return
-                      wallet?.enable(user)
-                      if (!state.granted) wallet?.settings()
-                      refresh()
-                    }}
-                  />
-                )}
-                {state.enabled && (
-                  <>
-                    {state.granted && state.pending.length === 0 && (
-                      <AppText muted>Sin pagos pendientes de revisión.</AppText>
-                    )}
-                    {state.pending.map((p) => (
-                      <View key={p.id} style={card}>
-                        <AppText weight="bold">
-                          {p.merchant || p.source} · {formatDate(todayIso(new Date(p.timestamp)))}
-                        </AppText>
-                        <AppText mono>
-                          {formatSignedMoney({ amount: -p.cents, currency: 'ARS' })}
-                        </AppText>
-                        <Button
-                          label="Revisar pago"
-                          onPress={() =>
-                            router.push({ pathname: '/movimiento', params: { pago: p.id } })
-                          }
-                        />
-                        <Button
-                          label="Descartar"
-                          variant="text"
-                          onPress={() => {
-                            wallet?.dismiss(user, p.id)
-                            refresh()
-                          }}
-                        />
-                      </View>
-                    ))}
-                    <Button
-                      label="Desactivar y borrar pendientes"
-                      variant="text"
-                      onPress={() =>
-                        Alert.alert(
-                          '¿Borrar los pendientes?',
-                          'La lectura se detendrá. Podés quitar el permiso en Android.',
-                          [
-                            { text: 'Volver', style: 'cancel' },
-                            {
-                              text: 'Desactivar',
-                              onPress: () => {
-                                wallet?.disablePayments()
-                                refresh()
-                              },
-                            },
-                          ],
-                        )
-                      }
-                    />
-                  </>
-                )}
-                {state.granted && (
-                  <Button
-                    label="Permisos de Android"
-                    variant="text"
-                    onPress={() => wallet?.settings()}
-                  />
-                )}
-              </>
-            )}
+            <PaymentReader key={user} user={user} />
           </>
         )}
       </ScrollView>

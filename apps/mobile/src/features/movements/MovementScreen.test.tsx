@@ -2,8 +2,12 @@ import type { FakeDataSeed } from '@chanchito/data/testing'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { Alert, ToastAndroid, type AlertButton } from 'react-native'
+import { router } from 'expo-router'
+import { monthlyApi } from '@/data/api'
+import { wallet } from '@/features/planner/wallet'
 import { fakeData } from '@/test/fake-data'
 import { setToday } from '@/test/clock'
+import { fakeAuth, fakeSession } from '@/test/fake-supabase-auth'
 import { renderApp } from '@/test/render-app'
 
 const seed: FakeDataSeed = {
@@ -339,5 +343,441 @@ describe('editing', () => {
     expect(
       await screen.findByText('No encontramos ese movimiento. Puede que se haya eliminado.'),
     ).toBeOnTheScreen()
+  })
+})
+
+describe('reviewing a detected payment', () => {
+  const payment = {
+    id: 'notice',
+    source: 'Galicia',
+    timestamp: new Date(2026, 9, 14, 17).getTime(),
+    cents: 12345,
+  }
+  const inbox = { enabled: true, granted: true, pending: [payment] }
+  function native() {
+    if (!wallet) throw new Error('Missing wallet mock')
+    return wallet
+  }
+  const read = () => jest.mocked(native().read)
+  const dismiss = () => jest.mocked(native().dismiss)
+
+  beforeEach(() => read().mockReturnValue(inbox))
+  afterEach(() => {
+    read().mockReset().mockReturnValue({ enabled: false, granted: false, pending: [] })
+    dismiss().mockReset()
+  })
+
+  async function openPayments() {
+    await renderApp()
+    await userEvent.press(await screen.findByRole('button', { name: 'Fijos y pagos' }))
+    return screen.findByRole('button', { name: /^Revisar pago/ })
+  }
+
+  async function openPayment() {
+    await userEvent.press(await openPayments())
+    await screen.findByRole('header', { name: 'Revisar pago' })
+  }
+
+  async function save() {
+    await userEvent.press(screen.getByRole('radio', { name: 'Supermercado' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
+  }
+
+  const seedPesos = () => fakeData.reset({ ...seed, accounts: [{ name: 'Banco' }], movements: [] })
+
+  it('closes and warns, saving only once, when the notice cannot be removed', async () => {
+    seedPesos()
+    dismiss().mockImplementation(() => {
+      throw new Error('native')
+    })
+    await openPayment()
+
+    await save()
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'Movimiento guardado. No pudimos quitar el aviso: descartalo desde Fijos y pagos.',
+        ToastAndroid.LONG,
+      ),
+    )
+    expect(screen.queryByRole('header', { name: 'Revisar pago' })).not.toBeOnTheScreen()
+    expect(fakeData.movements()).toHaveLength(1)
+  })
+
+  it('keeps the notice and the form when saving fails', async () => {
+    seedPesos()
+    await openPayment()
+    fakeData.setOffline(true)
+
+    await save()
+
+    expect(await screen.findByRole('alert')).toBeOnTheScreen()
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('123,45')
+    expect(dismiss()).not.toHaveBeenCalled()
+  })
+
+  it('offers to retry when the notice cannot be read', async () => {
+    seedPesos()
+    const button = await openPayments()
+    read().mockImplementation(() => {
+      throw new Error('native')
+    })
+    await userEvent.press(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos abrir el pago.', {
+      exact: false,
+    })
+    read().mockReturnValue(inbox)
+    await userEvent.press(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByLabelText('Monto')).toHaveDisplayValue('123,45')
+  })
+
+  it("never leaves one user's payment open for another", async () => {
+    seedPesos()
+    read().mockImplementation((user) => (user === 'user-1' ? inbox : { ...inbox, pending: [] }))
+    await openPayment()
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('123,45')
+    const other = { ...fakeSession(), user: { ...fakeSession().user, id: 'user-2' } }
+
+    await act(async () => fakeAuth.emit('SIGNED_IN', other))
+
+    expect(screen.queryByDisplayValue('123,45')).not.toBeOnTheScreen()
+  })
+
+  it('keeps what was typed when the same session is refreshed', async () => {
+    seedPesos()
+    await openPayment()
+    await userEvent.type(screen.getByLabelText('Descripción (opcional)'), ' centro')
+
+    await act(async () => fakeAuth.emit('TOKEN_REFRESHED', fakeSession()))
+
+    expect(screen.getByLabelText('Descripción (opcional)')).toHaveDisplayValue('Galicia centro')
+  })
+
+  it('keeps an open form, with what was typed, if reading starts failing', async () => {
+    seedPesos()
+    await openPayment()
+    read().mockImplementation(() => {
+      throw new Error('native')
+    })
+
+    await userEvent.type(screen.getByLabelText('Descripción (opcional)'), ' centro')
+
+    expect(screen.getByLabelText('Descripción (opcional)')).toHaveDisplayValue('Galicia centro')
+  })
+})
+
+/**
+ * Two taps before React renders again, which userEvent can't do: it renders between them. Calls the
+ * host view's handler, the one a screen reader's activation uses.
+ */
+async function pressTwice(name: string) {
+  const button = screen.getByRole('button', { name })
+  const event = { nativeEvent: {} }
+  await act(async () => {
+    button.props.onClick(event)
+    button.props.onClick(event)
+  })
+}
+
+/** A request that stays in flight until the test settles it. */
+function deferred() {
+  let resolve = () => {}
+  let reject = () => {}
+  const promise = new Promise<never>((ok, fail) => {
+    resolve = () => ok(undefined as never)
+    reject = () => fail(new Error('network'))
+  })
+  return {
+    promise,
+    resolve: () => act(async () => resolve()),
+    reject: () => act(async () => reject()),
+  }
+}
+
+async function fillNewMovement() {
+  await userEvent.type(screen.getByLabelText('Monto'), '100')
+  await userEvent.press(screen.getByRole('radio', { name: 'Supermercado' }))
+}
+
+async function openMonthly() {
+  await renderApp()
+  await userEvent.press(await screen.findByRole('button', { name: 'Fijos y pagos' }))
+  await userEvent.press(await screen.findByRole('button', { name: 'Programar un fijo' }))
+  await screen.findByRole('header', { name: 'Nuevo fijo' })
+  await fillNewMovement()
+}
+
+describe('saving only once', () => {
+  it('creates one movement from two taps', async () => {
+    await openNewMovement()
+    await fillNewMovement()
+
+    await pressTwice('Guardar')
+
+    expect(fakeData.movements()).toHaveLength(2)
+  })
+
+  it('schedules once from two taps', async () => {
+    jest.mocked(monthlyApi.schedule).mockClear()
+    await openMonthly()
+
+    await pressTwice('Programar')
+
+    expect(monthlyApi.schedule).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates once from two taps', async () => {
+    const update = jest.spyOn(fakeData.movementsApi, 'updateMovement')
+    await openMovement(/Coto/)
+
+    await pressTwice('Guardar')
+
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('can retry after a failure, and creates only one', async () => {
+    await openNewMovement()
+    await fillNewMovement()
+    fakeData.setOffline(true)
+    await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByRole('alert')
+    fakeData.setOffline(false)
+
+    await pressTwice('Guardar')
+
+    expect(fakeData.movements()).toHaveLength(2)
+  })
+})
+
+describe('leaving while saving', () => {
+  const SAVING = 'Todavía se está guardando'
+  const payment = {
+    id: 'notice',
+    source: 'Galicia',
+    timestamp: new Date(2026, 9, 14, 17).getTime(),
+    cents: 12345,
+  }
+  function native() {
+    if (!wallet) throw new Error('Missing wallet mock')
+    return wallet
+  }
+  const dismiss = () => jest.mocked(native().dismiss)
+
+  beforeEach(() => {
+    fakeData.reset({ ...seed, accounts: [{ name: 'Banco' }], movements: [] })
+    jest.mocked(native().read).mockReturnValue({ enabled: true, granted: true, pending: [payment] })
+  })
+  afterEach(() => {
+    jest
+      .mocked(native().read)
+      .mockReset()
+      .mockReturnValue({ enabled: false, granted: false, pending: [] })
+    dismiss().mockReset()
+  })
+
+  /** Reviews the payment and saves it, with the request still in flight. */
+  async function savePayment() {
+    const request = deferred()
+    jest
+      .spyOn(fakeData.movementsApi, 'createMovement')
+      .mockImplementationOnce(() => request.promise)
+    await renderApp()
+    await userEvent.press(await screen.findByRole('button', { name: 'Fijos y pagos' }))
+    await userEvent.press(await screen.findByRole('button', { name: /^Revisar pago/ }))
+    await screen.findByRole('header', { name: 'Revisar pago' })
+    await userEvent.press(screen.getByRole('radio', { name: 'Supermercado' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByRole('button', { name: 'Guardando…' })
+    return request
+  }
+
+  const close = () => userEvent.press(screen.getByRole('button', { name: 'Cerrar' }))
+  const onPlanner = () => screen.queryByRole('header', { name: 'Fijos y pagos' })
+
+  it('warns even without typed changes, and waiting keeps the form', async () => {
+    const request = deferred()
+    jest
+      .spyOn(fakeData.movementsApi, 'updateMovement')
+      .mockImplementationOnce(() => request.promise)
+    fakeData.reset(seed)
+    await openMovement(/Coto/)
+    await userEvent.press(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByRole('button', { name: 'Guardando…' })
+
+    await close()
+
+    expect(alert).toHaveBeenLastCalledWith(
+      SAVING,
+      'Si salís ahora, el movimiento puede guardarse igual.',
+      expect.any(Array),
+    )
+    await answerAlert('Esperar')
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('500')
+  })
+
+  it('still handles the notice after leaving, without navigating again', async () => {
+    const request = await savePayment()
+    await act(async () => router.back())
+    expect(alert.mock.lastCall?.[0]).toBe(SAVING)
+
+    await answerAlert('Salir igual')
+    expect(onPlanner()).toBeOnTheScreen()
+    await request.resolve()
+
+    expect(dismiss().mock.calls).toEqual([['user-1', 'notice']])
+    expect(toast).toHaveBeenCalledWith('Movimiento guardado', ToastAndroid.SHORT)
+    expect(onPlanner()).toBeOnTheScreen()
+  })
+
+  it('says if removing the notice fails after leaving', async () => {
+    dismiss().mockImplementation(() => {
+      throw new Error('native')
+    })
+    const request = await savePayment()
+    await close()
+    await answerAlert('Salir igual')
+
+    await request.resolve()
+
+    expect(toast).toHaveBeenCalledWith(
+      'Movimiento guardado. No pudimos quitar el aviso: descartalo desde Fijos y pagos.',
+      ToastAndroid.LONG,
+    )
+  })
+
+  it('says if saving fails after leaving, and keeps the notice', async () => {
+    const request = await savePayment()
+    await close()
+    await answerAlert('Salir igual')
+
+    await request.reject()
+
+    expect(toast).toHaveBeenCalledWith('No se pudo guardar el movimiento.', ToastAndroid.LONG)
+    expect(dismiss()).not.toHaveBeenCalled()
+    expect(onPlanner()).toBeOnTheScreen()
+  })
+
+  it('says it failed when leaving from a dialog that was open as it failed', async () => {
+    const request = await savePayment()
+    await close()
+    await request.reject()
+    expect(toast).not.toHaveBeenCalled()
+
+    await answerAlert('Salir igual')
+
+    expect(toast.mock.calls).toEqual([['No se pudo guardar el movimiento.', ToastAndroid.LONG]])
+    expect(onPlanner()).toBeOnTheScreen()
+    expect(dismiss()).not.toHaveBeenCalled()
+    expect(reviewButton()).toBeEnabled()
+  })
+
+  it('does not navigate again from the dialog once saved', async () => {
+    const request = await savePayment()
+    await close()
+
+    await request.resolve()
+    expect(onPlanner()).toBeOnTheScreen()
+    await answerAlert('Salir igual')
+
+    expect(onPlanner()).toBeOnTheScreen()
+  })
+
+  const reviewButton = () => screen.getByRole('button', { name: /^Revisar pago/ })
+  const openNotice = () => act(async () => router.push('/movimiento?pago=notice'))
+
+  /** After leaving, the inbox no longer has the notice once it is dismissed. */
+  function removeOnDismiss() {
+    dismiss().mockImplementation(() => {
+      jest.mocked(native().read).mockReturnValue({ enabled: true, granted: true, pending: [] })
+    })
+  }
+
+  async function leaveWhileSaving() {
+    const request = await savePayment()
+    await close()
+    await answerAlert('Salir igual')
+    return request
+  }
+
+  it('keeps the card disabled until saved, then removes it', async () => {
+    removeOnDismiss()
+    const request = await leaveWhileSaving()
+    expect(screen.getByText('Guardando…')).toBeOnTheScreen()
+    expect(reviewButton()).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Descartar/ })).toBeDisabled()
+
+    await request.resolve()
+
+    expect(screen.queryByRole('button', { name: /^Revisar pago/ })).not.toBeOnTheScreen()
+    expect(screen.queryByText('Guardando…')).not.toBeOnTheScreen()
+    expect(fakeData.movementsApi.createMovement).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the notice be saved again, once, after failing', async () => {
+    const request = await leaveWhileSaving()
+
+    await request.reject()
+    expect(reviewButton()).toBeEnabled()
+    await userEvent.press(reviewButton())
+    await screen.findByRole('header', { name: 'Revisar pago' })
+    await userEvent.press(screen.getByRole('radio', { name: 'Supermercado' }))
+    await pressTwice('Guardar')
+
+    expect(fakeData.movements()).toHaveLength(1)
+    expect(dismiss()).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no form for a notice being saved, then says it is no longer pending', async () => {
+    removeOnDismiss()
+    const request = await leaveWhileSaving()
+    await openNotice()
+    expect(screen.getByText('Este pago se está guardando.')).toBeOnTheScreen()
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeOnTheScreen()
+
+    await request.resolve()
+
+    expect(screen.getByText('Este pago ya no está pendiente.')).toBeOnTheScreen()
+  })
+
+  it('lets that second screen review the notice if saving fails', async () => {
+    const request = await leaveWhileSaving()
+    await openNotice()
+
+    await request.reject()
+
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('123,45')
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled()
+  })
+
+  it('releases the notice if it cannot be removed after saving', async () => {
+    dismiss().mockImplementation(() => {
+      throw new Error('native')
+    })
+    const request = await leaveWhileSaving()
+
+    await request.resolve()
+
+    expect(reviewButton()).toBeEnabled()
+  })
+
+  it('calls a scheduled movement "el fijo"', async () => {
+    const request = deferred()
+    jest.mocked(monthlyApi.schedule).mockImplementationOnce(() => request.promise)
+    await openMonthly()
+    await userEvent.press(screen.getByRole('button', { name: 'Programar' }))
+    await screen.findByRole('button', { name: 'Guardando…' })
+
+    await close()
+    expect(alert).toHaveBeenLastCalledWith(
+      SAVING,
+      'Si salís ahora, el fijo puede guardarse igual.',
+      expect.any(Array),
+    )
+    await answerAlert('Salir igual')
+    await request.reject()
+
+    expect(toast).toHaveBeenCalledWith('No se pudo guardar el fijo.', ToastAndroid.LONG)
   })
 })

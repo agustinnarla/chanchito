@@ -6,6 +6,8 @@ import type { IconName } from './icons'
 
 type Props = {
   label: string
+  /** Read instead of the label, to tell apart repeated buttons. It must contain the label. */
+  accessibilityLabel?: string
   onPress: () => void
   /** Primary for the screen's main action, tonal for the rest, text for the least important. */
   variant?: 'primary' | 'tonal' | 'text' | 'destructive'
@@ -13,16 +15,20 @@ type Props = {
   disabled?: boolean
   /** Shows a spinner and ignores presses, keeping the label for screen readers. */
   loading?: boolean
+  /** For a button that opens and closes a section. */
+  expanded?: boolean
 }
 
 /** A Material 3 pill button. */
 export function Button({
   label,
+  accessibilityLabel = label,
   onPress,
   variant = 'primary',
   icon,
   disabled = false,
   loading = false,
+  expanded,
 }: Props) {
   const { colors } = useTheme()
   const palette = {
@@ -36,8 +42,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: inactive, busy: loading, expanded }}
       disabled={inactive}
       onPress={onPress}
       android_ripple={{ color: colors.border, borderless: false }}

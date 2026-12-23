@@ -1,5 +1,6 @@
 import { act, screen, userEvent } from '@testing-library/react-native'
-import { fakeAuth, VALID_EMAIL, VALID_PASSWORD } from '@/test/fake-supabase-auth'
+import { wallet } from '@/features/planner/wallet'
+import { fakeAuth, fakeSession, VALID_EMAIL, VALID_PASSWORD } from '@/test/fake-supabase-auth'
 import { renderApp } from '@/test/render-app'
 
 async function signInWith(email: string, password: string) {
@@ -103,4 +104,86 @@ it('signs in from the keyboard', async () => {
   })
 
   expect(await screen.findByRole('button', { name: 'Cerrar sesión' })).toBeOnTheScreen()
+})
+
+describe('payment reader and session', () => {
+  function resetUnless() {
+    if (!wallet) throw new Error('Missing wallet mock')
+    return jest.mocked(wallet.resetUnless)
+  }
+
+  afterEach(() => resetUnless().mockReset())
+
+  it('keeps the reader when it starts offline and then recovers the same user', async () => {
+    await renderApp({ signedIn: false })
+    await act(async () => fakeAuth.emit('INITIAL_SESSION', null))
+    expect(await screen.findByRole('header', { name: 'Iniciar sesión' })).toBeOnTheScreen()
+    expect(resetUnless()).not.toHaveBeenCalled()
+
+    await act(async () => fakeAuth.emit('TOKEN_REFRESHED', fakeSession()))
+
+    expect(await screen.findByRole('button', { name: 'Cerrar sesión' })).toBeOnTheScreen()
+    expect(resetUnless().mock.calls).toEqual([['user-1']])
+  })
+
+  it('erases the reader when signing out', async () => {
+    await renderApp()
+    await userEvent.press(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByRole('header', { name: 'Iniciar sesión' })).toBeOnTheScreen()
+    expect(resetUnless()).toHaveBeenLastCalledWith('')
+  })
+
+  it('tells the reader when another user signs in', async () => {
+    await renderApp()
+    await screen.findByRole('button', { name: 'Cerrar sesión' })
+    const other = { ...fakeSession(), user: { ...fakeSession().user, id: 'user-2' } }
+
+    await act(async () => fakeAuth.emit('SIGNED_IN', other))
+
+    expect(resetUnless()).toHaveBeenLastCalledWith('user-2')
+  })
+
+  it('stops loading, without erasing the reader, when the session cannot be read', async () => {
+    fakeAuth.getSession.mockRejectedValueOnce(new Error('storage'))
+    await renderApp({ signedIn: false })
+
+    expect(await screen.findByRole('header', { name: 'Iniciar sesión' })).toBeOnTheScreen()
+    expect(resetUnless()).not.toHaveBeenCalled()
+  })
+
+  it.each(['resolves', 'rejects'])(
+    'keeps the session of an event that arrives before getSession %s',
+    async (outcome) => {
+      let settle = () => {}
+      fakeAuth.getSession.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = () =>
+              outcome === 'resolves'
+                ? resolve({ data: { session: null }, error: null })
+                : reject(new Error('storage'))
+          }),
+      )
+      await renderApp({ signedIn: false })
+      await act(async () => fakeAuth.emit('SIGNED_IN', fakeSession()))
+
+      await act(async () => settle())
+
+      expect(await screen.findByRole('button', { name: 'Cerrar sesión' })).toBeOnTheScreen()
+      expect(resetUnless().mock.calls).toEqual([['user-1']])
+    },
+  )
+
+  it('updates the session even if the reader fails', async () => {
+    resetUnless().mockImplementation(() => {
+      throw new Error('native')
+    })
+    await renderApp()
+    expect(await screen.findByRole('button', { name: 'Cerrar sesión' })).toBeOnTheScreen()
+
+    await act(async () => fakeAuth.expire())
+
+    expect(await screen.findByRole('header', { name: 'Iniciar sesión' })).toBeOnTheScreen()
+  })
 })

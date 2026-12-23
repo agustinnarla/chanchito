@@ -13,9 +13,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/auth/auth-context'
 import { monthlyApi } from '@/data/api'
 import { PaymentHints } from '@/features/planner/PaymentHints'
+import { finishSaving, startSaving, useSavingPayments } from '@/features/planner/saving-payments'
 import { wallet, type Payment } from '@/features/planner/wallet'
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
@@ -28,10 +29,19 @@ import { useCreateMovement, useDeleteMovement, useMovements, useUpdateMovement }
 import { initialValues, MovementForm } from './MovementForm'
 
 /**
+ * New movement, or editing one. Keyed by user, so what was read or typed for one is never shown, or
+ * saved, for another.
+ */
+export function MovementScreen() {
+  const user = useAuth().session?.user.id ?? ''
+  return <MovementContent key={user} user={user} />
+}
+
+/**
  * New movement, or editing one: `/movimiento?id=<id>&mes=<aaaa-mm>` (the month says where to find
  * it). Full screen; Back with changes asks before discarding them.
  */
-export function MovementScreen() {
+function MovementContent({ user }: { user: string }) {
   const { colors } = useTheme()
   const params = useLocalSearchParams<{ id?: string; mes?: string; fijo?: string; pago?: string }>()
   const month = parseMonth(params.mes, currentMonth())
@@ -42,15 +52,33 @@ export function MovementScreen() {
   const editing = params.id !== undefined
   const movement = editing ? movements.data?.find((m) => m.id === params.id) : undefined
 
-  const user = useAuth().session?.user.id ?? ''
   const monthly = !editing && params.fijo === '1' && !params.pago
-  const pending = !editing && params.pago ? (wallet?.read(user).pending ?? []) : []
+  const reviewing = !editing && !!params.pago
+  // Read once per screen (and on retry), so a later failure never replaces an open form.
+  const [inbox, setInbox] = useState(() => readPending(user, reviewing))
+  // A save sent from a screen that was left: wait for it, so the notice isn't saved twice.
+  const [startedHere, setStartedHere] = useState(false)
+  const beingSaved = useSavingPayments(user)
+  const waiting = reviewing && !startedHere && beingSaved.has(params.pago ?? '')
+  const [wasWaiting, setWasWaiting] = useState(waiting)
+  if (waiting !== wasWaiting) {
+    setWasWaiting(waiting)
+    if (!waiting) setInbox(readPending(user, reviewing))
+  }
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const pending = inbox ?? []
   const payment = pending.find((p) => p.id === params.pago)
   const title = editing
     ? 'Editar movimiento'
     : monthly
       ? 'Nuevo fijo'
-      : payment
+      : payment || (reviewing && !inbox)
         ? 'Revisar pago'
         : 'Nuevo movimiento'
   const loading =
@@ -99,6 +127,19 @@ export function MovementScreen() {
         <AppText muted style={styles.state}>
           No encontramos ese movimiento. Puede que se haya eliminado.
         </AppText>
+      ) : params.pago && !inbox ? (
+        <View style={styles.state}>
+          <AppText accessibilityRole="alert" color={colors.destructive}>
+            No pudimos abrir el pago.
+          </AppText>
+          <Button
+            label="Reintentar"
+            variant="tonal"
+            onPress={() => setInbox(readPending(user, reviewing))}
+          />
+        </View>
+      ) : waiting ? (
+        <AppText accessibilityLiveRegion="polite">Este pago se está guardando.</AppText>
       ) : params.pago && !payment ? (
         <AppText>Este pago ya no está pendiente.</AppText>
       ) : payment && !accounts.data?.some((a) => !a.archived && a.currency === 'ARS') ? (
@@ -118,10 +159,22 @@ export function MovementScreen() {
           // If the last used account can't be loaded, start with the first one
           defaultAccountId={defaultAccountId(accounts.data ?? [], lastUsed.data ?? null)}
           movement={movement}
+          mounted={mounted}
+          onSavingPayment={() => setStartedHere(true)}
         />
       )}
     </Screen>
   )
+}
+
+/** Pending payments to review, or null when the phone's inbox can't be read. */
+function readPending(user: string, reviewing: boolean): Payment[] | null {
+  if (!reviewing) return []
+  try {
+    return wallet?.read(user).pending ?? []
+  } catch {
+    return null
+  }
 }
 
 type EditorProps = {
@@ -133,6 +186,9 @@ type EditorProps = {
   payment?: Payment
   user: string
   movement?: Movement
+  /** False once the screen is gone, even if a request of its own is still in flight. */
+  mounted: RefObject<boolean>
+  onSavingPayment: () => void
 }
 
 function Editor({
@@ -144,6 +200,8 @@ function Editor({
   accounts,
   defaultAccountId,
   movement,
+  mounted,
+  onSavingPayment,
 }: EditorProps) {
   const [initial] = useState(() => {
     if (!payment) return initialValues(accounts, defaultAccountId, movement)
@@ -173,43 +231,105 @@ function Editor({
   const remove = useDeleteMovement()
   const save = monthly ? schedule : movement ? update : create
   const dirty = JSON.stringify(values) !== JSON.stringify(initial)
+  // State only changes on the next render: these are read by events that can arrive before it.
+  const submitting = useRef(false)
+  const saved = useRef(false)
+  const left = useRef(false)
+  const noun = monthly ? 'fijo' : 'movimiento'
 
-  const disablePrevention = usePreventRemove(dirty && !done, ({ repeat }) => {
+  const disablePrevention = usePreventRemove((dirty || save.isPending) && !done, ({ repeat }) => {
+    const leave = () => {
+      setDone(true)
+      repeat()
+    }
+    if (submitting.current) {
+      Alert.alert(
+        'Todavía se está guardando',
+        `Si salís ahora, el ${noun} puede guardarse igual.`,
+        [
+          { text: 'Esperar', style: 'cancel' },
+          {
+            text: 'Salir igual',
+            onPress: () => {
+              // Saved while the dialog was open: the screen already closed itself.
+              if (saved.current) return
+              // Failed while the dialog was open: leaving hides the form's error, so say it.
+              if (!submitting.current) sayItFailed()
+              left.current = true
+              leave()
+            },
+          },
+        ],
+      )
+      return
+    }
     Alert.alert('¿Descartar los cambios?', 'Lo que escribiste no se va a guardar.', [
       { text: 'Seguir editando', style: 'cancel' },
-      {
-        text: 'Descartar',
-        style: 'destructive',
-        onPress: () => {
-          setDone(true)
-          repeat()
-        },
-      },
+      { text: 'Descartar', style: 'destructive', onPress: leave },
     ])
   })
 
-  function finish(message: string) {
+  function sayItFailed() {
+    ToastAndroid.show(`No se pudo guardar el ${noun}.`, ToastAndroid.LONG)
+  }
+
+  /** Says what happened and closes the screen, unless it was already left. */
+  function finish(message: string, duration: number = ToastAndroid.SHORT) {
+    ToastAndroid.show(message, duration)
+    if (left.current || !mounted.current) return
     setDone(true)
     disablePrevention()
-    ToastAndroid.show(message, ToastAndroid.SHORT)
     if (router.canGoBack()) router.back()
     else router.replace('/')
   }
 
-  function submit(input: MovementInput) {
+  function onSaved() {
+    saved.current = true
     if (monthly) {
-      schedule.mutate(input, { onSuccess: () => finish('Fijo programado') })
+      finish('Fijo programado')
       return
     }
-    const onSuccess = () => {
-      if (payment) wallet?.dismiss(user, payment.id)
+    if (!payment) {
       finish('Movimiento guardado')
+      return
     }
-    if (movement) {
-      update.mutate({ id: movement.id, input }, { onSuccess })
-    } else {
-      create.mutate(input, { onSuccess })
+    let dismissed = true
+    try {
+      wallet?.dismiss(user, payment.id)
+    } catch {
+      dismissed = false
     }
+    finishSaving(user, payment.id)
+    if (dismissed) finish('Movimiento guardado')
+    else
+      finish(
+        'Movimiento guardado. No pudimos quitar el aviso: descartalo desde Fijos y pagos.',
+        ToastAndroid.LONG,
+      )
+  }
+
+  function onSaveFailed() {
+    submitting.current = false
+    if (payment) finishSaving(user, payment.id)
+    // On screen, the form shows the error itself.
+    if (left.current || !mounted.current) sayItFailed()
+  }
+
+  function submit(input: MovementInput) {
+    // Never two movements from one form: only a failure lets it send again.
+    if (submitting.current) return
+    submitting.current = true
+    if (payment) {
+      onSavingPayment()
+      startSaving(user, payment.id)
+    }
+    // Promises, not mutate's callbacks: those don't run once the screen is gone.
+    const request = monthly
+      ? schedule.mutateAsync(input)
+      : movement
+        ? update.mutateAsync({ id: movement.id, input })
+        : create.mutateAsync(input)
+    void request.then(onSaved, onSaveFailed)
   }
 
   function confirmDelete() {
