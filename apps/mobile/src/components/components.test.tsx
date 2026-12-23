@@ -15,6 +15,14 @@ describe('Button', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('can have a longer accessible name that contains its label', async () => {
+    await render(
+      <Button label="Revisar" accessibilityLabel="Revisar, pago 1" onPress={jest.fn()} />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Revisar, pago 1' })).toHaveTextContent('Revisar')
+  })
+
   it('ignores presses while disabled', async () => {
     const onPress = jest.fn()
     await render(<Button label="Guardar" variant="tonal" disabled onPress={onPress} />)

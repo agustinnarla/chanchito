@@ -6,6 +6,8 @@ import type { IconName } from './icons'
 
 type Props = {
   label: string
+  /** Read instead of the label, to tell apart repeated buttons. It must contain the label. */
+  accessibilityLabel?: string
   onPress: () => void
   /** Primary for the screen's main action, tonal for the rest, text for the least important. */
   variant?: 'primary' | 'tonal' | 'text' | 'destructive'
@@ -18,6 +20,7 @@ type Props = {
 /** A Material 3 pill button. */
 export function Button({
   label,
+  accessibilityLabel = label,
   onPress,
   variant = 'primary',
   icon,
@@ -36,7 +39,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onPress={onPress}
