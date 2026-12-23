@@ -579,6 +579,19 @@ describe('lectura de pagos', () => {
     expect(screen.getByText(EMPTY_CONNECTED)).toBeOnTheScreen()
   })
 
+  it('olvida el error de una acción al volver a primer plano', async () => {
+    native().read.mockReturnValue(inbox())
+    native().dismiss.mockImplementationOnce(fail)
+    await open()
+    await press(`Descartar, ${name}`)
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos descartar el aviso.')
+
+    await foreground()
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: `Revisar pago, ${name}` })).toBeOnTheScreen()
+  })
+
   it('avisa si no puede desactivar, sin ocultar el pendiente', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
     native().read.mockReturnValue(inbox())

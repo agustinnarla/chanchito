@@ -5,6 +5,7 @@ import { Alert, AppState, View } from 'react-native'
 import { AppText } from '@/components/AppText'
 import { Button } from '@/components/Button'
 import { useTheme } from '@/theme/use-theme'
+import { useSavingPayments } from './saving-payments'
 import { wallet, type NoticeOutcome, type Payment, type PaymentDiagnostics } from './wallet'
 
 type Reader =
@@ -111,13 +112,25 @@ export function PaymentReader({ user }: { user: string }) {
   const refresh = useCallback(() => setReader(readReader(user)), [user])
   useFocusEffect(
     useCallback(() => {
-      refresh()
+      // Coming back, an old action's error no longer applies.
+      const comeBack = () => {
+        setActionError(null)
+        refresh()
+      }
+      comeBack()
       const sub = AppState.addEventListener('change', (s) => {
-        if (s === 'active') refresh()
+        if (s === 'active') comeBack()
       })
       return () => sub.remove()
     }, [refresh]),
   )
+  // A save that starts or ends changes the inbox; read it in this same render.
+  const saving = useSavingPayments(user)
+  const [seenSaving, setSeenSaving] = useState(saving)
+  if (saving !== seenSaving) {
+    setSeenSaving(saving)
+    setReader(readReader(user))
+  }
 
   /** Runs a change in the native module, says if it failed and reads the state again. */
   function run(failure: string, action: () => void) {
@@ -215,12 +228,15 @@ export function PaymentReader({ user }: { user: string }) {
                 {p.source} · {formatDateTime(p.timestamp)}
               </AppText>
               <AppText mono>{formatSignedMoney({ amount: -p.cents, currency: 'ARS' })}</AppText>
+              {saving.has(p.id) && <AppText accessibilityLiveRegion="polite">Guardando…</AppText>}
               <Button
+                disabled={saving.has(p.id)}
                 label="Revisar pago"
                 accessibilityLabel={`Revisar pago, ${names[i]}`}
                 onPress={() => router.push({ pathname: '/movimiento', params: { pago: p.id } })}
               />
               <Button
+                disabled={saving.has(p.id)}
                 label="Descartar"
                 accessibilityLabel={`Descartar, ${names[i]}`}
                 variant="text"
