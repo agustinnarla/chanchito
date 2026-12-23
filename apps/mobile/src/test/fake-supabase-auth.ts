@@ -26,6 +26,11 @@ export function createFakeSupabaseAuth() {
       session = null
       emit('SIGNED_OUT')
     },
+    /** Sends any auth event, as supabase-js does on start-up or after refreshing. */
+    emit(event: AuthChangeEvent, next: Session | null) {
+      session = next
+      emit(event)
+    },
     getSession: jest.fn(async () => ({ data: { session }, error: null })),
     onAuthStateChange: jest.fn((listener: Listener) => {
       listeners.add(listener)

@@ -1,5 +1,5 @@
 import { signInWithPassword } from '@chanchito/data'
-import type { Session } from '@supabase/supabase-js'
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { wallet } from '@/features/planner/wallet'
@@ -17,23 +17,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let changed = false
     let owner: string | undefined
-    function accept(next: Session | null) {
+    function accept(next: Session | null, event?: AuthChangeEvent) {
       if (!active) return
       if (!next || owner !== next.user.id) queryClient.clear()
       owner = next?.user.id
-      wallet?.resetUnless(owner ?? '')
+      try {
+        // A null session can just mean there's no network yet: only signing out erases the reader.
+        if (next) wallet?.resetUnless(next.user.id)
+        else if (event === 'SIGNED_OUT') wallet?.resetUnless('')
+      } catch {
+        // The payment reader is optional: it must never keep the session from updating.
+      }
       setSession(next)
       setLoading(false)
     }
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!changed) accept(data.session)
-    })
+    void supabase.auth.getSession().then(
+      ({ data }) => {
+        if (!changed) accept(data.session)
+      },
+      () => {
+        if (!changed) accept(null)
+      },
+    )
 
     // Also fires when a refresh fails and the session ends, which takes the user back to login.
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       // Signed out: forget the cached data, so it's never shown to the next session.
       changed = true
-      accept(nextSession)
+      accept(nextSession, event)
     })
 
     return () => {
