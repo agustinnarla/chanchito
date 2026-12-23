@@ -139,11 +139,20 @@ export function PaymentReader({ user }: { user: string }) {
         />
       )}
       {state?.enabled && !state.granted && (
-        <Button variant="tonal" label="Abrir ajustes de Android" onPress={openSettings} />
+        <>
+          <AppText muted>
+            Si Android no te deja activarlo: Ajustes &gt; Apps &gt; Chanchito &gt; tres puntitos
+            &gt; Permitir ajustes restringidos. Después volvé a abrir los ajustes de notificaciones.
+          </AppText>
+          <Button variant="tonal" label="Abrir ajustes de Android" onPress={openSettings} />
+        </>
       )}
       {state?.enabled && state.granted && connection !== null && connection !== 'connected' && (
         <>
           <AppText muted>Android se encarga de la conexión.</AppText>
+          <AppText muted>
+            En teléfonos Xiaomi, revisá que Chanchito tenga permitido el inicio automático.
+          </AppText>
           <Button variant="tonal" label="Actualizar estado" onPress={reread} />
         </>
       )}
