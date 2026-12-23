@@ -28,10 +28,19 @@ import { useCreateMovement, useDeleteMovement, useMovements, useUpdateMovement }
 import { initialValues, MovementForm } from './MovementForm'
 
 /**
+ * New movement, or editing one. Keyed by user, so what was read or typed for one is never shown, or
+ * saved, for another.
+ */
+export function MovementScreen() {
+  const user = useAuth().session?.user.id ?? ''
+  return <MovementContent key={user} user={user} />
+}
+
+/**
  * New movement, or editing one: `/movimiento?id=<id>&mes=<aaaa-mm>` (the month says where to find
  * it). Full screen; Back with changes asks before discarding them.
  */
-export function MovementScreen() {
+function MovementContent({ user }: { user: string }) {
   const { colors } = useTheme()
   const params = useLocalSearchParams<{ id?: string; mes?: string; fijo?: string; pago?: string }>()
   const month = parseMonth(params.mes, currentMonth())
@@ -42,7 +51,6 @@ export function MovementScreen() {
   const editing = params.id !== undefined
   const movement = editing ? movements.data?.find((m) => m.id === params.id) : undefined
 
-  const user = useAuth().session?.user.id ?? ''
   const monthly = !editing && params.fijo === '1' && !params.pago
   const reviewing = !editing && !!params.pago
   // Read once per screen (and on retry), so a later failure never replaces an open form.

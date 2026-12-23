@@ -5,6 +5,7 @@ import { Alert, ToastAndroid, type AlertButton } from 'react-native'
 import { wallet } from '@/features/planner/wallet'
 import { fakeData } from '@/test/fake-data'
 import { setToday } from '@/test/clock'
+import { fakeAuth, fakeSession } from '@/test/fake-supabase-auth'
 import { renderApp } from '@/test/render-app'
 
 const seed: FakeDataSeed = {
@@ -428,6 +429,28 @@ describe('reviewing a detected payment', () => {
     await userEvent.press(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(await screen.findByLabelText('Monto')).toHaveDisplayValue('123,45')
+  })
+
+  it("never leaves one user's payment open for another", async () => {
+    seedPesos()
+    read().mockImplementation((user) => (user === 'user-1' ? inbox : { ...inbox, pending: [] }))
+    await openPayment()
+    expect(screen.getByLabelText('Monto')).toHaveDisplayValue('123,45')
+    const other = { ...fakeSession(), user: { ...fakeSession().user, id: 'user-2' } }
+
+    await act(async () => fakeAuth.emit('SIGNED_IN', other))
+
+    expect(screen.queryByDisplayValue('123,45')).not.toBeOnTheScreen()
+  })
+
+  it('keeps what was typed when the same session is refreshed', async () => {
+    seedPesos()
+    await openPayment()
+    await userEvent.type(screen.getByLabelText('Descripción (opcional)'), ' centro')
+
+    await act(async () => fakeAuth.emit('TOKEN_REFRESHED', fakeSession()))
+
+    expect(screen.getByLabelText('Descripción (opcional)')).toHaveDisplayValue('Galicia centro')
   })
 
   it('keeps an open form, with what was typed, if reading starts failing', async () => {
