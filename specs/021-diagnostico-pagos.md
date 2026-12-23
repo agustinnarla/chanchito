@@ -38,9 +38,19 @@ En «Fijos y pagos» ([PaymentReader](../apps/mobile/src/features/planner/Paymen
 
 Al revisar un pago, si la bandeja no se puede leer se ofrece reintentar; un formulario ya abierto no se pierde. Si falla el descarte después de guardar, el formulario se cierra, avisa que hay que descartar el aviso desde «Fijos y pagos» y no permite guardar otra vez. Si falla el guardado, el formulario y el aviso se conservan.
 
+## Guardar y salir
+
+- Un formulario envía un solo guardado a la vez, aunque se toque dos veces antes de redibujar; solo una falla permite reintentar. Vale para movimientos nuevos, fijos y ediciones.
+- Con un guardado en curso, Cerrar y Atrás preguntan «Todavía se está guardando», con «Esperar» y «Salir igual»: la salida nunca queda bloqueada.
+- Si se sale, el resultado se atiende igual: al guardar se descarta el aviso y se informa; si falla, se avisa que no se pudo guardar y el aviso sigue pendiente. No se navega otra vez.
+- Mientras un aviso se guarda, su tarjeta muestra «Guardando…» sin permitir revisarlo ni descartarlo, y abrirlo desde otra pantalla muestra «Este pago se está guardando.». El [registro](../apps/mobile/src/features/planner/saving-payments.ts) es por usuario y aviso y vive solo en memoria: si Android cierra la app con un guardado en curso, se pierde y el aviso puede quedar pendiente aunque el movimiento se haya creado.
+- El error de una acción de la lectura se limpia al volver a la app o a la pantalla.
+
 ## Sesión
 
 El lector se borra para todos solo con el evento `SIGNED_OUT`, y para otro usuario cuando llega su sesión. Una sesión nula al arrancar (`INITIAL_SESSION` o `getSession()`, por ejemplo sin red) no lo borra. En `@supabase/auth-js` 2.117.3, un refresco que falla por red conserva la sesión guardada y no emite `SIGNED_OUT`; un vencimiento definitivo sí lo emite. Si `getSession()` falla, la app termina de cargar sin sesión, y una falla del lector no impide actualizar la sesión.
+
+Si `SIGNED_OUT` se emite antes de que `AuthProvider` se suscriba, los avisos quedan guardados sin mostrarse hasta el próximo ingreso. Si entra otro usuario, se borran.
 
 ## Persistencia y límites
 
