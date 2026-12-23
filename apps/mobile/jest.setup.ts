@@ -47,6 +47,7 @@ jest.mock('@/features/planner/wallet', () => ({
     enable: jest.fn(),
     dismiss: jest.fn(),
     settings: jest.fn(),
+    diagnostics: jest.fn(() => ({ connection: 'connected', sources: [] })),
     read: jest.fn(() => ({ enabled: false, granted: false, pending: [] })),
   },
 }))
