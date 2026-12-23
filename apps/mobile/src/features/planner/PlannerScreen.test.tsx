@@ -30,7 +30,7 @@ afterEach(() => {
   if (wallet)
     jest.mocked(wallet.read).mockReturnValue({ enabled: false, granted: false, pending: [] })
 })
-async function press(name: string) {
+async function press(name: string | RegExp) {
   await userEvent.press(await screen.findByRole('button', { name }))
 }
 async function open() {
@@ -92,7 +92,7 @@ it('revisa y guarda el pago en pesos con su fecha original', async () => {
   if (!wallet) throw new Error()
   jest.mocked(wallet.read).mockReturnValue({ enabled: true, granted: true, pending: [payment] })
   await open()
-  await press('Revisar pago')
+  await press(/^Revisar pago, /)
   expect(await screen.findByDisplayValue('123,45')).toBeOnTheScreen()
   expect(fakeData.movements()).toHaveLength(0)
   await userEvent.press(screen.getByRole('radio', { name: 'Comida' }))
@@ -108,7 +108,7 @@ it('descarta un aviso sin crear movimientos', async () => {
   if (!wallet) throw new Error()
   jest.mocked(wallet.read).mockReturnValue({ enabled: true, granted: true, pending: [payment] })
   await open()
-  await press('Descartar')
+  await press(/^Descartar, /)
   expect(wallet.dismiss).toHaveBeenCalledWith('user-1', 'notice')
   expect(fakeData.movements()).toHaveLength(0)
 })
@@ -117,7 +117,7 @@ it('no convierte a dólares un pago detectado en pesos', async () => {
   fakeData.reset({ accounts: [{ name: 'Dólares', currency: 'USD' }] })
   jest.mocked(wallet.read).mockReturnValue({ enabled: true, granted: true, pending: [payment] })
   await open()
-  await press('Revisar pago')
+  await press(/^Revisar pago, /)
   expect(await screen.findByText('Necesitás una cuenta activa en pesos.')).toBeOnTheScreen()
   expect(wallet.dismiss).not.toHaveBeenCalled()
 })
@@ -193,7 +193,7 @@ it('suggests the merchant category and flags a duplicate without saving', async 
     .mocked(wallet.read)
     .mockReturnValue({ enabled: true, granted: true, pending: [{ ...payment, merchant: 'Café' }] })
   await open()
-  await press('Revisar pago')
+  await press(/^Revisar pago, /)
   expect(await screen.findByText(/Posible duplicado/)).toBeOnTheScreen()
   await press('Usar categoría habitual · Comida')
   expect(screen.getByRole('radio', { name: 'Comida' })).toBeChecked()
@@ -281,7 +281,7 @@ it('flags a potential transfer and repeated merchant payments without creating a
     pending: [{ ...payment, merchant: 'Streaming' }],
   })
   await open()
-  await press('Revisar pago')
+  await press(/^Revisar pago, /)
   expect(await screen.findByText(/Puede ser una transferencia/)).toBeOnTheScreen()
   expect(await screen.findByText(/Si es una suscripción/)).toBeOnTheScreen()
   expect(monthlyApi.schedule).not.toHaveBeenCalled()

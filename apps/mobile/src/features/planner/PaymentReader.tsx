@@ -1,4 +1,4 @@
-import { formatDate, formatSignedMoney, todayIso } from '@chanchito/core'
+import { formatDate, formatMoney, formatSignedMoney, todayIso } from '@chanchito/core'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Alert, AppState, View } from 'react-native'
@@ -45,6 +45,23 @@ function formatDateTime(timestamp: number) {
   const date = new Date(timestamp)
   const time = [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0'))
   return `${formatDate(todayIso(date))} ${time.join(':')}`
+}
+
+/**
+ * What tells each card apart for a screen reader: merchant, source, amount and date. Two equal
+ * purchases in the same minute also get a number.
+ */
+function cardNames(pending: Payment[]) {
+  const seen = new Map<string, number>()
+  return pending.map((p) => {
+    const amount = formatMoney({ amount: p.cents, currency: 'ARS' })
+    const name = [p.merchant, p.source, amount, formatDateTime(p.timestamp)]
+      .filter(Boolean)
+      .join(', ')
+    const times = (seen.get(name) ?? 0) + 1
+    seen.set(name, times)
+    return times === 1 ? name : `${name}, aviso ${times}`
+  })
 }
 
 function readDiagnostics(user: string) {
@@ -125,11 +142,14 @@ export function PaymentReader({ user }: { user: string }) {
   const status = statusOf(reader)
   const state = reader.kind === 'ready' ? reader : null
   const connection = typeof state?.diagnostics === 'object' ? state.diagnostics.connection : null
+  const names = cardNames(state?.pending ?? [])
   const card = { padding: 16, borderRadius: 22, gap: 8, backgroundColor: colors.surfaceLow }
 
   return (
     <>
-      <AppText weight="bold">Galicia y Mercado Pago</AppText>
+      <AppText accessibilityRole="header" weight="bold">
+        Galicia y Mercado Pago
+      </AppText>
       <AppText muted>
         Android permite leer las notificaciones de todas las apps. Chanchito filtra las de estas dos
         billeteras y guarda en este teléfono hasta 100 avisos de pago en pesos con origen, fecha,
@@ -188,18 +208,21 @@ export function PaymentReader({ user }: { user: string }) {
                 : 'No hay avisos guardados. Puede que falten pagos mientras la lectura no esté conectada.'}
             </AppText>
           )}
-          {state.pending.map((p) => (
+          {state.pending.map((p, i) => (
             <View key={p.id} style={card}>
-              <AppText weight="bold">
-                {p.merchant || p.source} · {formatDate(todayIso(new Date(p.timestamp)))}
+              {p.merchant && <AppText weight="bold">{p.merchant}</AppText>}
+              <AppText weight={p.merchant ? 'regular' : 'bold'}>
+                {p.source} · {formatDateTime(p.timestamp)}
               </AppText>
               <AppText mono>{formatSignedMoney({ amount: -p.cents, currency: 'ARS' })}</AppText>
               <Button
                 label="Revisar pago"
+                accessibilityLabel={`Revisar pago, ${names[i]}`}
                 onPress={() => router.push({ pathname: '/movimiento', params: { pago: p.id } })}
               />
               <Button
                 label="Descartar"
+                accessibilityLabel={`Descartar, ${names[i]}`}
                 variant="text"
                 onPress={() =>
                   run('No pudimos descartar el aviso.', () => wallet?.dismiss(user, p.id))

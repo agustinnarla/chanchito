@@ -33,7 +33,7 @@ export function PlannerScreen() {
           label="Cerrar"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         />
-        <AppText size="title" weight="bold">
+        <AppText accessibilityRole="header" size="title" weight="bold" style={{ flexShrink: 1 }}>
           Fijos y pagos
         </AppText>
       </View>
@@ -48,7 +48,9 @@ export function PlannerScreen() {
           <Calendar user={user} />
         ) : (
           <>
-            <AppText weight="bold">Movimientos mensuales</AppText>
+            <AppText accessibilityRole="header" weight="bold">
+              Movimientos mensuales
+            </AppText>
             <Button
               label="Programar un fijo"
               icon="event"
