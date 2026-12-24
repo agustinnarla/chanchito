@@ -1,6 +1,6 @@
 # 023 — Mejoras de uso en la web
 
-**Estado:** en curso
+**Estado:** hecha
 
 ## Objetivo
 
@@ -29,15 +29,21 @@ Ahorros o inversiones "tienen datos" cuando llegaron alguna vez, aunque la últi
 
 ## Criterios de aceptación
 
-- [ ] Dado que ahorros o inversiones no llegaron, cuando se mira Inicio, entonces no hay ningún importe bajo "Te queda".
-- [ ] Dado que fallaron sin datos, cuando se toca "Reintentar", entonces se vuelve a pedir solo lo que falló.
-- [ ] Dado un día con saldo negativo, cuando se mira el calendario, entonces se distingue sin color (contraste del ícono de al menos 3:1) y se anuncia una sola vez.
-- [ ] Dado un formulario de movimiento a medio escribir, cuando falla o se repite una carga, entonces lo escrito se conserva y "Reintentar" no guarda nada.
-- [ ] Dado que los saldos no llegaron, cuando se toca una cuenta, entonces no se abre nada, ni en ese momento ni después.
+- [x] Dado que ahorros o inversiones no llegaron, cuando se mira Inicio, entonces no hay ningún importe bajo "Te queda".
+- [x] Dado que fallaron sin datos, cuando se toca "Reintentar", entonces se vuelve a pedir solo lo que falló.
+- [x] Dado un día con saldo negativo, cuando se mira el calendario, entonces se distingue sin color (contraste del ícono de al menos 3:1) y se anuncia una sola vez.
+- [x] Dado un formulario de movimiento a medio escribir, cuando falla o se repite una carga, entonces lo escrito se conserva y "Reintentar" no guarda nada.
+- [x] Dado que los saldos no llegaron, cuando se toca una cuenta, entonces no se abre nada, ni en ese momento ni después.
 
 ## Tareas
 
-- [ ] "Te queda" sin importes incompletos
-- [ ] Ícono en los días en negativo
-- [ ] Reintentar en el diálogo de movimiento
-- [ ] Estado de carga de los saldos en Cuentas
+- [x] "Te queda" sin importes incompletos
+- [x] Ícono en los días en negativo
+- [x] Reintentar en el diálogo de movimiento
+- [x] Estado de carga de los saldos en Cuentas
+
+## Decisiones y notas
+
+- El saludo y la etiqueta del mes no cambiaron: mientras faltan ahorros o inversiones (o si fallan) pueden mostrar "te sobran" sin descontarlos.
+- Si falla una sola de las dos fuentes, "Resultado del mes" es el neto y tampoco descuenta la que sí cargó, aunque el aviso nombre solo la que falló.
+- El ícono del calendario usa el color del texto de la celda: contraste mínimo medido 5,74:1 (claro, turquesa, seleccionado).
