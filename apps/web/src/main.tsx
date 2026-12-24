@@ -1,3 +1,4 @@
+import './lib/zod-config'
 import './lib/route-email-link'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -28,21 +28,32 @@ web que están atrasadas.
 Todo sale del propio sitio salvo lo de esta tabla. Sin comodines ni `'unsafe-eval'`, y el sitio no
 se puede mostrar dentro de un marco.
 
-| Permiso                                  | Quién lo necesita                             |
-| ---------------------------------------- | --------------------------------------------- |
-| `script-src 'sha256-…'`                  | El script de `index.html` que aplica el tema  |
-| `img-src data:`                          | Imágenes chicas que Vite incrusta al compilar |
-| `connect-src` del proyecto de Supabase   | Sesión y datos (la app no usa Realtime)       |
-| `connect-src https://api.binance.com`    | Precio de bitcoin (spec 010)                  |
-| `connect-src https://dolarapi.com`       | Dólar MEP (spec 009)                          |
-| `worker-src` y `manifest-src` del propio | El service worker y la app instalable         |
+| Permiso                                  | Quién lo necesita                                                |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `script-src 'sha256-…'`                  | El script de `index.html` que aplica el tema                     |
+| `style-src 'unsafe-inline'`              | `sonner` y los diálogos y menús de Radix, que insertan `<style>` |
+| `connect-src` del proyecto de Supabase   | Sesión y datos (la app no usa Realtime)                          |
+| `connect-src https://api.binance.com`    | Precio de bitcoin (spec 010)                                     |
+| `connect-src https://dolarapi.com`       | Dólar MEP (spec 009)                                             |
+| `worker-src` y `manifest-src` del propio | El service worker y la app instalable                            |
+
+`'unsafe-inline'` es solo para estilos. Con `style-src 'self'` Chrome bloqueó el `<style>` que
+`sonner` inserta al cargar (`__insertCSS`) y el de `react-style-singleton` al abrir un diálogo o
+menú (bloqueo de scroll). Un hash no alcanza: el segundo cambia con el ancho de la barra de scroll.
+
+No hace falta `data:` en `img-src` ni en `font-src`: la compilación no incrusta imágenes ni fuentes.
+El único `data:image` del código es el QR de MFA del SDK de Supabase, que la app no usa; si algún día
+se usa, hay que sumar `data:` a `img-src`.
+
+zod prueba si puede usar `new Function`; `src/lib/zod-config.ts` lo desactiva (`jitless`) antes de que
+se cree cualquier esquema.
 
 Si cambia el script del tema, hay que actualizar su hash (hay un test que lo exige). Si se agrega un
 servicio externo, se agrega a `connect-src`.
 
 `Permissions-Policy` apaga las funciones del navegador que la app no usa: cámara, micrófono,
-ubicación, pagos, USB, puertos serie, Bluetooth, HID, MIDI, sensores, captura de pantalla y temas de
-navegación.
+ubicación, pagos, USB, puertos serie, HID, MIDI, sensores y captura de pantalla. `bluetooth` y
+`browsing-topics` quedaron afuera porque Chromium en Linux las informa como desconocidas.
 
 ### Pantalla de error
 
@@ -75,7 +86,7 @@ conexión: en esos casos muestra la pantalla de error.
 
 - [x] Spec
 - [x] Dependencias
-- [ ] CSP y `Permissions-Policy`
+- [x] CSP y `Permissions-Policy`
 - [ ] Pantalla de error y recarga por fragmento viejo
 - [ ] Verificación en navegador
 
