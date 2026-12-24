@@ -73,8 +73,8 @@ conexión: en esos casos muestra la pantalla de error.
 
 ## Tareas
 
-- [ ] Spec
-- [ ] Dependencias
+- [x] Spec
+- [x] Dependencias
 - [ ] CSP y `Permissions-Policy`
 - [ ] Pantalla de error y recarga por fragmento viejo
 - [ ] Verificación en navegador
@@ -82,3 +82,11 @@ conexión: en esos casos muestra la pantalla de error.
 ## Decisiones y notas
 
 - La spec 020 está reservada por otra rama.
+- `shadcn` sigue en `dependencies` de la web: `src/index.css` importa `shadcn/tailwind.css`. Solo se
+  usa al compilar, pero moverlo a `devDependencies` queda fuera de este cambio. Por estar ahí,
+  `pnpm audit --prod` cuenta también las dependencias de su CLI, que no llegan al navegador.
+- `zod` queda en 4.6.7 para todo lo que declara zod 4. Sigue instalado zod 3.25.76 porque lo piden
+  dependencias de terceros (CLI de Expo y de shadcn).
+- `pnpm audit --prod`: de 75 avisos (24 altos, 1 crítico) a 72 (21 altos, 1 crítico). Salieron los de
+  `react-router` y el `zod` de nuestros paquetes. Los que quedan vienen de `expo`,
+  `react-native-svg` y `shadcn`.
