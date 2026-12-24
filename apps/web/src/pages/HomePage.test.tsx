@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NewMovementButton } from '@/features/movements/NewMovementButton'
 import { fakeDb, type FakeSeed } from '@/test/fake-db'
+import { disableMotion, enableMotion } from '@/test/motion'
 import { renderWithQuery } from '@/test/render-with-query'
 import { HomePage } from './HomePage'
 
@@ -49,9 +50,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const CALCULATING = 'Calculando lo que te queda…'
+
 /** The figures of the month, by their labels. */
 async function figures() {
   await screen.findByText('Te queda')
+  await vi.waitFor(() => expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument())
   const terms = screen.getAllByRole('term').map((t) => t.textContent)
   const values = screen.getAllByRole('definition').map((d) => d.textContent)
   const byTerm = Object.fromEntries(terms.map((t, i) => [t, values[i]]))
@@ -410,4 +414,136 @@ it('walks a new user through creating an account and suggested categories', asyn
   await vi.waitFor(() => expect(screen.queryByText('Elegí tus categorías')).not.toBeInTheDocument())
   expect(fakeDb.accounts()[0]?.name).toBe('Efectivo')
   expect(fakeDb.categories().length).toBeGreaterThan(0)
+})
+
+describe("what's left without savings or investments (spec 023)", () => {
+  const listContributions = fakeDb.savingsApi.listContributions
+  const listPurchases = fakeDb.investmentsApi.listPurchases
+  const withBoth: FakeSeed = {
+    ...seed,
+    goals: [{ name: 'Viaje' }, { name: 'Fondo', savingCurrency: 'USD' }],
+    contributions: [
+      { goal: 'Viaje', amount: 80000, occurredOn: '2026-10-10' },
+      { goal: 'Fondo', amount: 10000, occurredOn: '2026-10-10' },
+    ],
+    purchases: [{ quantity: 100000, cost: 50000, occurredOn: '2026-10-12' }],
+  }
+
+  beforeEach(() => fakeDb.reset(withBoth))
+  afterEach(() => {
+    listContributions.mockRestore()
+    listPurchases.mockRestore()
+    disableMotion()
+  })
+
+  /** The figure under a label of the month's panel. */
+  const valueOf = (label: string) =>
+    screen.getByText(label, { selector: 'dt' }).parentElement?.querySelector('dd')
+
+  /** A request that answers when the test says so. */
+  function hold<T>(mock: { mockImplementationOnce: (f: () => Promise<T>) => unknown }, data: T) {
+    let answer = () => {}
+    mock.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(data))))
+    return () => act(async () => answer())
+  }
+
+  it.each(['savings', 'investments'] as const)('shows no amount while %s load', async (source) => {
+    const answer =
+      source === 'savings'
+        ? hold(listContributions, await listContributions())
+        : hold(listPurchases, await listPurchases())
+    renderWithQuery(<HomePage />)
+
+    expect(await screen.findByText(CALCULATING)).toHaveAttribute('role', 'status')
+    expect(valueOf('Te queda')).toHaveTextContent(CALCULATING)
+    expect(valueOf('Te queda')?.textContent).not.toMatch(/\d/)
+    expect(valueOf('Ingresos')).toHaveTextContent('$ 3.000,00')
+    expect(valueOf('Gastos')).toHaveTextContent('$ 1.000,00')
+    expect(screen.queryByText(/sin contar ahorro e inversión/)).not.toBeInTheDocument()
+
+    await answer()
+
+    await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
+    expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument()
+  })
+
+  it('counts the final amount from zero, never from the incomplete one', async () => {
+    enableMotion(0.001)
+    const answer = hold(listPurchases, await listPurchases())
+    renderWithQuery(<HomePage />)
+    await screen.findByText(CALCULATING)
+
+    await answer()
+
+    await vi.waitFor(() => expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument())
+    // Barely started (less than a peso), not already near what's left or the month's result
+    expect(valueOf('Te queda')).toHaveTextContent(/^\+?\$ 0,\d\d$/)
+  })
+
+  it.each([
+    ['savings', 'No pudimos cargar tus ahorros, así que este resultado no los descuenta.'],
+    ['investments', 'No pudimos cargar tus inversiones, así que este resultado no las descuenta.'],
+    [
+      'both',
+      'No pudimos cargar tus ahorros ni tus inversiones, así que este resultado no los descuenta.',
+    ],
+  ])("shows the month's result and says so when %s fail", async (source, message) => {
+    if (source !== 'investments') listContributions.mockRejectedValue(new Error('offline'))
+    if (source !== 'savings') listPurchases.mockRejectedValue(new Error('offline'))
+    renderWithQuery(<HomePage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(valueOf('Resultado del mes')).toHaveTextContent('+$ 2.000,00')
+    expect(screen.queryByText('Te queda')).not.toBeInTheDocument()
+    expect(screen.queryByText(/sin contar ahorro e inversión/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'USD' }))
+
+    expect(valueOf('Resultado del mes')).toHaveTextContent('+US$ 500,00')
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+  })
+
+  it.each(['savings', 'investments'] as const)(
+    'asks again only for %s when retrying',
+    async (source) => {
+      const failing = source === 'savings' ? listContributions : listPurchases
+      const other = source === 'savings' ? listPurchases : listContributions
+      failing.mockRejectedValueOnce(new Error('offline'))
+      renderWithQuery(<HomePage />)
+      const alert = await screen.findByRole('alert')
+
+      await userEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
+
+      await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(failing).toHaveBeenCalledTimes(2)
+      expect(other).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('recovers both with one retry', async () => {
+    listContributions.mockRejectedValueOnce(new Error('offline'))
+    listPurchases.mockRejectedValueOnce(new Error('offline'))
+    renderWithQuery(<HomePage />)
+    const alert = await screen.findByRole('alert')
+
+    await userEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
+
+    await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
+    await userEvent.click(screen.getByRole('radio', { name: 'USD' }))
+    expect(valueOf('Te queda')).toHaveTextContent('+US$ 400,00')
+  })
+
+  it('keeps counting with what it had when an update fails', async () => {
+    const { queryClient } = renderWithQuery(<HomePage />)
+    await vi.waitFor(() => expect(screen.getByText('Te queda')).toBeInTheDocument())
+    await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
+    listContributions.mockRejectedValue(new Error('offline'))
+    listPurchases.mockRejectedValue(new Error('offline'))
+
+    await act(() => queryClient.refetchQueries())
+
+    expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
