@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeDb } from '@/test/fake-db'
 import { renderWithQuery } from '@/test/render-with-query'
 import { AccountsPage } from './AccountsPage'
@@ -111,7 +111,85 @@ describe('AccountsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'No se pudieron calcular los saldos.',
     )
-    expect(rowsIn('Pesos')).toEqual(['Banco…', 'Mercado Pago…'])
+    expect(rowsIn('Pesos')).toEqual(['BancoNo disponible', 'Mercado PagoNo disponible'])
+  })
+
+  describe('while balances are calculated (spec 023)', () => {
+    const { listAccountFlows } = fakeDb.accountsApi
+    const CALCULATING = 'Calculando saldos…'
+    const edit = (name: string) => screen.getByRole('button', { name: `Editar ${name}` })
+
+    afterEach(() => listAccountFlows.mockRestore())
+    beforeEach(() => fakeDb.reset(SEED))
+
+    /** Balances that answer when the test says so. */
+    async function holdBalances() {
+      const flows = await listAccountFlows()
+      let answer = () => {}
+      listAccountFlows.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(flows))),
+      )
+      return () => act(async () => answer())
+    }
+
+    it('says so once and keeps editing disabled until they arrive', async () => {
+      const answer = await holdBalances()
+      renderWithQuery(<AccountsPage />)
+      const user = userEvent.setup()
+
+      await screen.findByRole('button', { name: 'Editar Banco' })
+      expect(screen.getByRole('status')).toHaveTextContent(CALCULATING)
+      expect(screen.getAllByText(CALCULATING)).toHaveLength(1)
+      expect(edit('Banco')).toBeDisabled()
+      expect(edit('Ahorro')).toBeDisabled()
+      expect(screen.queryByText('…', { exact: false, selector: 'span' })).not.toBeInTheDocument()
+      expect(rowsIn('Pesos')).toEqual(['Banco', 'Mercado Pago'])
+      expect(screen.getByRole('button', { name: 'Nueva cuenta' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Transferir' })).toBeEnabled()
+
+      // An early click must not open the dialog later, on its own
+      await user.click(edit('Banco'))
+      await answer()
+
+      await waitFor(() => expect(edit('Banco')).toBeEnabled())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument()
+      expect(rowsIn('Pesos')[0]).toBe('Banco$ 242.000,00')
+    })
+
+    it('recovers balances and editing with Reintentar after a failure', async () => {
+      listAccountFlows.mockRejectedValueOnce(new Error('No se pudieron calcular los saldos.'))
+      renderWithQuery(<AccountsPage />)
+      const user = userEvent.setup()
+
+      const alert = await screen.findByRole('alert')
+      expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument()
+      expect(edit('Banco')).toBeDisabled()
+      expect(within(group('Pesos')).getByRole('heading').nextElementSibling).toHaveTextContent(
+        'Total No disponible',
+      )
+
+      await user.click(within(alert).getByRole('button', { name: 'Reintentar' }))
+
+      await waitFor(() => expect(edit('Banco')).toBeEnabled())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await user.click(edit('Banco'))
+      expect(await screen.findByRole('dialog', { name: 'Editar cuenta' })).toBeInTheDocument()
+    })
+
+    it('keeps balances and editing when an update fails', async () => {
+      const { queryClient } = renderWithQuery(<AccountsPage />)
+      await waitFor(() => expect(rowsIn('Pesos')[0]).toBe('Banco$ 242.000,00'))
+      listAccountFlows.mockRejectedValue(new Error('No se pudieron calcular los saldos.'))
+
+      await act(() => queryClient.refetchQueries())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No se pudieron calcular los saldos.',
+      )
+      expect(rowsIn('Pesos')[0]).toBe('Banco$ 242.000,00')
+      expect(edit('Banco')).toBeEnabled()
+    })
   })
 
   describe('create', () => {

@@ -14,7 +14,7 @@ import { CategoryEmoji } from '@/components/CategoryEmoji'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { Shaped } from '@/components/Shaped'
-import { Loading, SkeletonRows } from '@/components/Skeleton'
+import { Loading, Skeleton, SkeletonRows } from '@/components/Skeleton'
 import { StaggerList } from '@/components/StaggerList'
 import { Button } from '@/components/ui/button'
 import { TransferDialog } from '@/features/transfers/TransferDialog'
@@ -38,7 +38,8 @@ export function AccountsPage() {
   const today = todayIso()
   const groups = groupAccountsByCurrency(accounts.data ?? [])
   const totals = accountTotals(accounts.data ?? [], flows.data ?? NO_FLOWS, today)
-  // Balances need every movement and transfer; until they arrive, they aren't shown
+  // Balances need every movement and transfer; until they arrive, they aren't shown and accounts
+  // can't be edited (spec 023)
   const balanceOf = (account: Account) =>
     flows.data ? accountBalance(account, flows.data, today) : undefined
 
@@ -80,6 +81,11 @@ export function AccountsPage() {
         </Panel>
       ) : (
         <>
+          {flows.isPending && (
+            <p role="status" className="px-5 text-sm text-muted-foreground">
+              Calculando saldos…
+            </p>
+          )}
           {flows.isError && (
             <Panel role="alert" className="space-y-2">
               <p className="text-destructive">{flows.error.message}</p>
@@ -95,6 +101,7 @@ export function AccountsPage() {
                   key={currency}
                   title={GROUP_TITLES[currency]}
                   total={flows.data ? formatMoney(totals[currency]) : undefined}
+                  loading={flows.isPending}
                   accounts={groups[currency]}
                   balanceOf={balanceOf}
                   onPick={setEditing}
@@ -105,6 +112,7 @@ export function AccountsPage() {
             <ArchivedSection
               accounts={groups.archived}
               balanceOf={balanceOf}
+              loading={flows.isPending}
               onDelete={setDeleting}
             />
           )}
@@ -141,9 +149,20 @@ export function AccountsPage() {
 
 type BalanceOf = (account: Account) => ReturnType<typeof accountBalance> | undefined
 
-function Balance({ account, balanceOf }: { account: Account; balanceOf: BalanceOf }) {
+/** A figure not known yet: a placeholder while it loads, or that it couldn't be calculated. */
+function Unknown({ loading }: { loading: boolean }) {
+  return loading ? (
+    <Skeleton className="inline-block h-4 w-28 align-middle" />
+  ) : (
+    <span className="text-muted-foreground">No disponible</span>
+  )
+}
+
+type BalanceProps = { account: Account; balanceOf: BalanceOf; loading: boolean }
+
+function Balance({ account, balanceOf, loading }: BalanceProps) {
   const balance = balanceOf(account)
-  if (!balance) return <span className="text-muted-foreground">…</span>
+  if (!balance) return <Unknown loading={loading} />
   return (
     <span className={cn(balance.amount < 0 && 'text-destructive')}>{formatMoney(balance)}</span>
   )
@@ -151,14 +170,15 @@ function Balance({ account, balanceOf }: { account: Account; balanceOf: BalanceO
 
 type GroupProps = {
   title: string
-  /** Formatted total of the group's balances; undefined while they load. */
+  /** Formatted total of the group's balances; undefined without them. */
   total: string | undefined
+  loading: boolean
   accounts: Account[]
   balanceOf: BalanceOf
   onPick: (account: Account) => void
 }
 
-function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps) {
+function AccountGroup({ title, total, loading, accounts, balanceOf, onPick }: GroupProps) {
   const headingId = useId()
   return (
     <Panel aria-labelledby={headingId} className="px-2 sm:px-3">
@@ -169,7 +189,7 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
         <p className="text-sm text-muted-foreground">
           Total{' '}
           <span className="font-mono text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">
-            {total ?? '…'}
+            {total ?? <Unknown loading={loading} />}
           </span>
         </p>
       </div>
@@ -178,9 +198,10 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
           <li key={account.id}>
             <button
               type="button"
+              disabled={total === undefined}
               onClick={() => onPick(account)}
               aria-label={`Editar ${account.name}`}
-              className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-[20px] px-3 py-3 text-left transition-colors hover:bg-surface sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+              className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-[20px] px-3 py-3 text-left transition-[background-color,opacity] enabled:hover:bg-surface disabled:opacity-60 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
               <Shaped
                 shape="cookie"
@@ -191,7 +212,7 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
               </Shaped>
               <span className="min-w-0 truncate text-[15px] font-semibold">{account.name}</span>
               <span className="col-start-2 font-mono text-[15px] font-medium [overflow-wrap:anywhere] sm:col-start-3">
-                <Balance account={account} balanceOf={balanceOf} />
+                <Balance account={account} balanceOf={balanceOf} loading={loading} />
               </span>
             </button>
           </li>
@@ -204,10 +225,12 @@ function AccountGroup({ title, total, accounts, balanceOf, onPick }: GroupProps)
 function ArchivedSection({
   accounts,
   balanceOf,
+  loading,
   onDelete,
 }: {
   accounts: Account[]
   balanceOf: BalanceOf
+  loading: boolean
   onDelete: (account: Account) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -243,6 +266,7 @@ function ArchivedSection({
                 key={account.id}
                 account={account}
                 balanceOf={balanceOf}
+                loading={loading}
                 onDelete={onDelete}
               />
             ))}
@@ -256,10 +280,12 @@ function ArchivedSection({
 function ArchivedItem({
   account,
   balanceOf,
+  loading,
   onDelete,
 }: {
   account: Account
   balanceOf: BalanceOf
+  loading: boolean
   onDelete: (account: Account) => void
 }) {
   const restore = useRestoreAccount()
@@ -276,7 +302,7 @@ function ArchivedItem({
       <CategoryEmoji emoji={account.emoji} />
       <span className="min-w-0 flex-1 truncate">{account.name}</span>
       <span className="font-mono text-sm">
-        <Balance account={account} balanceOf={balanceOf} />
+        <Balance account={account} balanceOf={balanceOf} loading={loading} />
       </span>
       <Button
         variant="ghost"
