@@ -440,6 +440,16 @@ describe("what's left without savings or investments (spec 023)", () => {
   const valueOf = (label: string) =>
     screen.getByText(label, { selector: 'dt' }).parentElement?.querySelector('dd')
 
+  const greetingText = () => screen.getByRole('region', { name: 'Cómo viene el mes' })
+  const COMPLETE = '¡Vas bárbaro! Ahorraste $ 800 e invertiste $ 500, y te sobran $ 700.'
+
+  /** While a source is missing, no figure that would count without it (the chip stays). */
+  function expectNoLeftovers() {
+    expect(greetingText()).toHaveTextContent('Este mes entró más de lo que salió.')
+    expect(document.body).not.toHaveTextContent(/te sobran/i)
+    expect(screen.getByText('Vas bien')).toBeInTheDocument()
+  }
+
   /** A request that answers when the test says so. */
   function hold<T>(mock: { mockImplementationOnce: (f: () => Promise<T>) => unknown }, data: T) {
     let answer = () => {}
@@ -460,11 +470,13 @@ describe("what's left without savings or investments (spec 023)", () => {
     expect(valueOf('Ingresos')).toHaveTextContent('$ 3.000,00')
     expect(valueOf('Gastos')).toHaveTextContent('$ 1.000,00')
     expect(screen.queryByText(/sin contar ahorro e inversión/)).not.toBeInTheDocument()
+    expectNoLeftovers()
 
     await answer()
 
     await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
     expect(screen.queryByText(CALCULATING)).not.toBeInTheDocument()
+    expect(greetingText()).toHaveTextContent(COMPLETE)
   })
 
   it('counts the final amount from zero, never from the incomplete one', async () => {
@@ -481,12 +493,15 @@ describe("what's left without savings or investments (spec 023)", () => {
   })
 
   it.each([
-    ['savings', 'No pudimos cargar tus ahorros, así que este resultado no los descuenta.'],
-    ['investments', 'No pudimos cargar tus inversiones, así que este resultado no las descuenta.'],
     [
-      'both',
-      'No pudimos cargar tus ahorros ni tus inversiones, así que este resultado no los descuenta.',
+      'savings',
+      'No pudimos cargar tus ahorros. Este resultado no descuenta ahorros ni inversiones.',
     ],
+    [
+      'investments',
+      'No pudimos cargar tus inversiones. Este resultado no descuenta ahorros ni inversiones.',
+    ],
+    ['both', 'No pudimos cargar tus ahorros ni tus inversiones. Este resultado no los descuenta.'],
   ])("shows the month's result and says so when %s fail", async (source, message) => {
     if (source !== 'investments') listContributions.mockRejectedValue(new Error('offline'))
     if (source !== 'savings') listPurchases.mockRejectedValue(new Error('offline'))
@@ -496,8 +511,10 @@ describe("what's left without savings or investments (spec 023)", () => {
     expect(valueOf('Resultado del mes')).toHaveTextContent('+$ 2.000,00')
     expect(screen.queryByText('Te queda')).not.toBeInTheDocument()
     expect(screen.queryByText(/sin contar ahorro e inversión/)).not.toBeInTheDocument()
+    expectNoLeftovers()
 
     await userEvent.click(screen.getByRole('radio', { name: 'USD' }))
+    expectNoLeftovers()
 
     expect(valueOf('Resultado del mes')).toHaveTextContent('+US$ 500,00')
     expect(screen.getByRole('alert')).toHaveTextContent(message)
@@ -516,6 +533,7 @@ describe("what's left without savings or investments (spec 023)", () => {
 
       await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(greetingText()).toHaveTextContent(COMPLETE)
       expect(failing).toHaveBeenCalledTimes(2)
       expect(other).toHaveBeenCalledTimes(1)
     },
@@ -530,6 +548,7 @@ describe("what's left without savings or investments (spec 023)", () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
 
     await vi.waitFor(() => expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00'))
+    expect(greetingText()).toHaveTextContent(COMPLETE)
     await userEvent.click(screen.getByRole('radio', { name: 'USD' }))
     expect(valueOf('Te queda')).toHaveTextContent('+US$ 400,00')
   })
@@ -544,6 +563,23 @@ describe("what's left without savings or investments (spec 023)", () => {
     await act(() => queryClient.refetchQueries())
 
     expect(valueOf('Te queda')).toHaveTextContent('+$ 700,00')
+    expect(greetingText()).toHaveTextContent(COMPLETE)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says income and expenses matched, without amounts, when the net is zero', async () => {
+    fakeDb.reset({
+      ...withBoth,
+      movements: [
+        { category: 'Supermercado', amount: 100000, occurredOn: '2026-10-07' },
+        { category: 'Sueldo', amount: 100000, occurredOn: '2026-10-01' },
+      ],
+    })
+    listContributions.mockRejectedValue(new Error('offline'))
+    renderWithQuery(<HomePage />)
+
+    await screen.findByRole('alert')
+    expect(greetingText()).toHaveTextContent('Este mes entró lo mismo que salió.')
+    expect(document.body).not.toHaveTextContent(/te sobran/i)
   })
 })

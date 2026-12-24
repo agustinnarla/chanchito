@@ -104,11 +104,11 @@ export function HomePage() {
   const investmentsFailed = !purchases.data && purchases.isError
   const notDiscounted =
     savingsFailed && investmentsFailed
-      ? 'No pudimos cargar tus ahorros ni tus inversiones, así que este resultado no los descuenta.'
+      ? 'No pudimos cargar tus ahorros ni tus inversiones. Este resultado no los descuenta.'
       : savingsFailed
-        ? 'No pudimos cargar tus ahorros, así que este resultado no los descuenta.'
+        ? 'No pudimos cargar tus ahorros. Este resultado no descuenta ahorros ni inversiones.'
         : investmentsFailed
-          ? 'No pudimos cargar tus inversiones, así que este resultado no las descuenta.'
+          ? 'No pudimos cargar tus inversiones. Este resultado no descuenta ahorros ni inversiones.'
           : null
   // The big figure: what's left, the month's result if a source failed, or nothing yet
   const figure = notDiscounted ? summary.data?.[currency].net : left
@@ -148,7 +148,12 @@ export function HomePage() {
       <Welcome />
 
       {mood ? (
-        <MoodGreeting mood={mood} month={month} tip={tip} />
+        <MoodGreeting
+          mood={mood}
+          month={month}
+          tip={tip}
+          incomplete={saved === undefined || invested === undefined}
+        />
       ) : (
         <div aria-hidden="true" className="flex items-center gap-4 px-1 py-1 sm:gap-5 sm:px-2">
           <Skeleton className="size-20 sm:size-24" />

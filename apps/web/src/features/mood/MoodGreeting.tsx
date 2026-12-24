@@ -11,15 +11,29 @@ import { DAY_PART_EMOJI, moodLook } from './tone'
 
 const MASCOT = `${import.meta.env.BASE_URL}brand/chanchito-grande.webp`
 
-type Props = { tip?: string | null; mood: MonthMood; month: Month; now?: Date }
+type Props = {
+  tip?: string | null
+  mood: MonthMood
+  month: Month
+  /** Savings or investments are missing (spec 023): no amount that would count without them. */
+  incomplete?: boolean
+  now?: Date
+}
 
 /**
  * The mascot (spec 008): the chanchito on a slowly turning shape tinted by the month's mood, its
  * mood's emoji, the greeting for the time of day and a sentence about the month.
  */
-export function MoodGreeting({ tip, mood, month, now = new Date() }: Props) {
+export function MoodGreeting({ tip, mood, month, incomplete = false, now = new Date() }: Props) {
   const { tone, badge } = moodLook(mood)
   const part = dayPart(now)
+  // Only the good month's sentence uses savings and investments
+  const message =
+    incomplete && mood.kind === 'good'
+      ? mood.net.amount > 0
+        ? 'Este mes entró más de lo que salió.'
+        : 'Este mes entró lo mismo que salió.'
+      : moodMessage(mood, { month, today: todayIso(now) })
 
   return (
     <section
@@ -58,7 +72,7 @@ export function MoodGreeting({ tip, mood, month, now = new Date() }: Props) {
           aria-live="polite"
           className="mt-1 text-xl leading-snug font-semibold text-balance sm:text-2xl"
         >
-          {moodMessage(mood, { month, today: todayIso(now) })}
+          {message}
         </p>
         {tip && <p className="mt-1 text-sm text-muted-foreground">{tip}</p>}
       </div>
