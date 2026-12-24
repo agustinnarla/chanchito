@@ -250,20 +250,27 @@ function Calendar({ rules }: { rules: Rule[] }) {
                 )}
               >
                 {index + 1}
-                {events.length > 0 && (
-                  <span
-                    className={cn(
-                      'absolute bottom-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-current',
-                      warning && 'bg-destructive',
-                    )}
+                {warning ? (
+                  // A shape, not only a color, in the cell's text color (spec 023)
+                  <Icon
+                    name="warning"
+                    className="absolute bottom-0.5 left-1/2 size-3 -translate-x-1/2"
                   />
+                ) : (
+                  events.length > 0 && (
+                    <span className="absolute bottom-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-current" />
+                  )
                 )}
               </button>
             )
           })}
         </div>
         <p className="text-sm text-muted-foreground">
-          Elegí un día marcado para ver sus movimientos. El punto rojo indica saldo negativo.
+          Elegí un día marcado para ver sus movimientos.{' '}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Icon name="warning" className="size-3.5" />
+            Saldo negativo
+          </span>
         </p>
         {offset === 0 && accounts.data.some((a) => !a.archived && a.currency === 'ARS') && (
           <div className="rounded-[20px] bg-surface p-4">

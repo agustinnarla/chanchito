@@ -122,3 +122,41 @@ it('recovers from a failed load and hides paused dates', async () => {
     await screen.findByText('No hay movimientos pendientes para este mes.'),
   ).toBeInTheDocument()
 })
+
+it('marks days in the red with a warning icon, not only a colored dot (spec 023)', async () => {
+  const user = userEvent.setup()
+  vi.mocked(monthlyApi.list).mockResolvedValue([
+    rule(),
+    {
+      ...rule(),
+      id: 's',
+      starts_on: '2026-10-21',
+      next_on: '2026-10-21',
+      category: { kind: 'income', name: 'Sueldo', archived_at: null },
+    },
+    { ...rule(), id: 't', starts_on: '2026-10-25', next_on: '2026-10-25', amount: 20000 },
+  ])
+  renderWithQuery(<PlannerPage />)
+
+  // Named once by the button; the icon adds nothing to it
+  const negative = await screen.findByRole('button', { name: '31/10/2026 · Saldo negativo' })
+  const common = screen.getByRole('button', { name: '21/10/2026' })
+  const icon = () => negative.querySelector('svg')
+  expect(icon()).toHaveAttribute('aria-hidden', 'true')
+  expect(icon()).toHaveAttribute('fill', 'currentColor')
+  expect(negative.querySelector('span')).not.toBeInTheDocument()
+  expect(common.querySelector('svg')).not.toBeInTheDocument()
+  expect(common.querySelector('span')).toBeInTheDocument()
+
+  await user.click(negative)
+
+  expect(negative).toHaveAttribute('aria-pressed', 'true')
+  expect(icon()).toBeInTheDocument()
+
+  const legend = screen.getByText(/Elegí un día marcado para ver sus movimientos\./)
+  expect(within(legend).getByText('Saldo negativo').querySelector('svg')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  )
+  expect(screen.queryByText(/punto rojo/)).not.toBeInTheDocument()
+})
