@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeDb } from '@/test/fake-db'
 import { renderWithQuery } from '@/test/render-with-query'
 import { MovementError } from '@chanchito/data'
+import { MovementDialog } from './MovementDialog'
 import { NewMovementButton } from './NewMovementButton'
 
 vi.mock(
@@ -11,6 +12,8 @@ vi.mock(
   async () => (await import('@/test/fake-db')).fakeDb.categoriesApi,
 )
 vi.mock('./api', async () => (await import('@/test/fake-db')).fakeDb.movementsApi)
+const schedule = vi.hoisted(() => vi.fn())
+vi.mock('@/features/planner/api', () => ({ monthlyApi: { schedule } }))
 vi.mock('@/features/accounts/api', async () => (await import('@/test/fake-db')).fakeDb.accountsApi)
 vi.mock(
   '@/features/transfers/api',
@@ -274,5 +277,151 @@ describe('new movement dialog', () => {
 
     const reopened = await screen.findByRole('dialog', { name: 'Nuevo movimiento' })
     expect(await within(reopened).findByLabelText('Monto')).toHaveValue('')
+  })
+})
+
+describe('loading and failures (spec 023)', () => {
+  const { listCategories } = fakeDb.categoriesApi
+  const { listAccounts, lastUsedAccountId } = fakeDb.accountsApi
+  const CATEGORIES_ERROR = 'No se pudieron cargar las categorías.'
+  const ACCOUNTS_ERROR = 'No se pudieron cargar las cuentas.'
+  const STALE =
+    'No pudimos actualizar tus cuentas o categorías. Podés seguir con las que ya estaban.'
+  const offline = () => new Error('offline')
+
+  afterEach(() => {
+    listCategories.mockRestore()
+    listAccounts.mockRestore()
+    lastUsedAccountId.mockRestore()
+  })
+
+  function open(monthly = false) {
+    const user = userEvent.setup()
+    const view = renderWithQuery(<MovementDialog monthly={monthly} open onOpenChange={() => {}} />)
+    const dialog = screen.getByRole('dialog')
+    return { user, dialog, ...view }
+  }
+
+  function expectNothingSaved() {
+    expect(fakeDb.movementsApi.createMovement).not.toHaveBeenCalled()
+    expect(fakeDb.movementsApi.updateMovement).not.toHaveBeenCalled()
+    expect(schedule).not.toHaveBeenCalled()
+  }
+
+  it('says it is preparing the movement', () => {
+    listAccounts.mockImplementationOnce(() => new Promise(() => {}))
+    const { dialog } = open()
+
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Preparando el movimiento…')
+  })
+
+  it.each([
+    ['categories', [CATEGORIES_ERROR]],
+    ['accounts', [ACCOUNTS_ERROR]],
+    ['both', [CATEGORIES_ERROR, ACCOUNTS_ERROR]],
+  ])('retries what failed (%s) in the same dialog, without saving', async (source, messages) => {
+    if (source !== 'accounts') listCategories.mockRejectedValueOnce(offline())
+    if (source !== 'categories') listAccounts.mockRejectedValueOnce(offline())
+    const { user, dialog } = open()
+
+    const alert = await within(dialog).findByRole('alert')
+    for (const message of [CATEGORIES_ERROR, ACCOUNTS_ERROR]) {
+      if (messages.includes(message)) expect(alert).toHaveTextContent(message)
+      else expect(alert).not.toHaveTextContent(message)
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Reintentar' }))
+
+    expect(await within(dialog).findByLabelText('Monto')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(listCategories).toHaveBeenCalledTimes(source === 'accounts' ? 1 : 2)
+    expect(listAccounts).toHaveBeenCalledTimes(source === 'categories' ? 1 : 2)
+    expectNothingSaved()
+  })
+
+  it.each(['categories', 'accounts'] as const)(
+    'keeps the form and what was typed when updating %s fails',
+    async (source) => {
+      const { user, dialog, queryClient } = open()
+      const amount = await within(dialog).findByLabelText('Monto')
+      await user.type(amount, '123')
+      const failing = source === 'categories' ? listCategories : listAccounts
+      const other = source === 'categories' ? listAccounts : listCategories
+      failing.mockRejectedValueOnce(offline())
+
+      await act(() => queryClient.refetchQueries())
+
+      expect(await within(dialog).findByText(STALE)).toHaveAttribute('role', 'status')
+      expect(within(dialog).getByLabelText('Monto')).toBe(amount)
+      expect(amount).toHaveValue('123')
+      const retry = within(dialog).getByRole('button', { name: 'Reintentar' })
+      expect(retry).toHaveAttribute('type', 'button')
+      vi.mocked(failing).mockClear()
+      vi.mocked(other).mockClear()
+
+      await user.click(retry)
+
+      await waitFor(() => expect(within(dialog).queryByText(STALE)).not.toBeInTheDocument())
+      expect(failing).toHaveBeenCalledTimes(1)
+      expect(other).not.toHaveBeenCalled()
+      expect(within(dialog).getByLabelText('Monto')).toBe(amount)
+      expect(amount).toHaveValue('123')
+      expectNothingSaved()
+    },
+  )
+
+  it('saves with the data it already had when an update fails', async () => {
+    const { user, dialog, queryClient } = open()
+    await user.type(await within(dialog).findByLabelText('Monto'), '10')
+    listCategories.mockRejectedValue(offline())
+    listAccounts.mockRejectedValue(offline())
+    await act(() => queryClient.refetchQueries())
+    await within(dialog).findByText(STALE)
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Alquiler' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(fakeDb.movements()).toHaveLength(1))
+  })
+
+  it('stays mounted while a failed last used account is asked again', async () => {
+    lastUsedAccountId.mockRejectedValueOnce(offline())
+    const { user, dialog, queryClient } = open()
+    const amount = await within(dialog).findByLabelText('Monto')
+    await user.type(amount, '123')
+    await user.selectOptions(within(dialog).getByLabelText('Cuenta'), 'Efectivo')
+    lastUsedAccountId.mockImplementationOnce(() => new Promise(() => {}))
+
+    act(() => {
+      void queryClient.refetchQueries()
+    })
+    await waitFor(() => expect(lastUsedAccountId).toHaveBeenCalledTimes(2))
+
+    expect(within(dialog).getByLabelText('Monto')).toBe(amount)
+    expect(amount).toHaveValue('123')
+    expect(within(dialog).getByLabelText('Cuenta')).toHaveDisplayValue('Efectivo')
+  })
+
+  it('retries while scheduling a fixed movement, without scheduling it', async () => {
+    listCategories.mockRejectedValueOnce(offline())
+    const { user, dialog } = open(true)
+
+    await user.click(await within(dialog).findByRole('button', { name: 'Reintentar' }))
+
+    expect(await within(dialog).findByRole('button', { name: 'Programar' })).toBeInTheDocument()
+    expectNothingSaved()
+  })
+
+  it('retries while editing, without saving', async () => {
+    fakeDb.reset({ categories, accounts, movements: [{ category: 'Alquiler', amount: 500 }] })
+    listAccounts.mockRejectedValueOnce(offline())
+    const user = userEvent.setup()
+    renderWithQuery(
+      <MovementDialog movement={fakeDb.movements()[0]} open onOpenChange={() => {}} />,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByLabelText('Monto')).toHaveValue('5')
+    expectNothingSaved()
   })
 })
