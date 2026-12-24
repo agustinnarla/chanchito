@@ -1,6 +1,6 @@
 # 022 — Seguridad de la web
 
-**Estado:** en curso
+**Estado:** hecha
 
 ## Objetivo
 
@@ -74,12 +74,12 @@ descarta lo escrito en el formulario (no había nada guardado todavía).
 
 ## Criterios de aceptación
 
-- [ ] La app compilada se usa entera sin ninguna violación de la CSP en la consola.
-- [ ] Un script inyectado y un pedido a un origen no permitido quedan bloqueados.
-- [ ] Un test falla si el script del tema y su hash no coinciden, o si la política se afloja.
-- [ ] Un error al dibujar una ruta muestra la pantalla de error sin detalles técnicos.
-- [ ] Un fragmento faltante recarga una sola vez y después muestra la pantalla de error.
-- [ ] `react-router` y `zod` quedan en una sola versión cada uno.
+- [x] La app compilada se usa entera sin ninguna violación de la CSP en la consola.
+- [x] Un script inyectado y un pedido a un origen no permitido quedan bloqueados.
+- [x] Un test falla si el script del tema y su hash no coinciden, o si la política se afloja.
+- [x] Un error al dibujar una ruta muestra la pantalla de error sin detalles técnicos.
+- [x] Un fragmento faltante recarga una sola vez y después muestra la pantalla de error.
+- [x] `react-router` y `zod` quedan en una sola versión cada uno.
 
 ## Casos borde
 
@@ -94,7 +94,7 @@ descarta lo escrito en el formulario (no había nada guardado todavía).
 - [x] Dependencias
 - [x] CSP y `Permissions-Policy`
 - [x] Pantalla de error y recarga por fragmento viejo
-- [ ] Verificación en navegador
+- [x] Verificación en navegador
 
 ## Decisiones y notas
 
@@ -109,3 +109,5 @@ descarta lo escrito en el formulario (no había nada guardado todavía).
 - `pnpm audit --prod`: de 75 avisos (24 altos, 1 crítico) a 72 (21 altos, 1 crítico). Salieron los de
   `react-router` y el `zod` de nuestros paquetes. Los que quedan vienen de `expo`,
   `react-native-svg` y `shadcn`.
+- Verificado con la compilación de producción en Chromium sin ventana, servida con los headers de
+  `vercel.json` contra Supabase local. No se probó en Vercel, ni en Firefox, Safari o un teléfono real.
