@@ -3,10 +3,12 @@ import './lib/route-email-link'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { chunkReload, watchChunkErrors } from './lib/chunk-reload'
 import './index.css'
 import { installShapes } from './lib/shapes'
 
 installShapes()
+watchChunkErrors(chunkReload)
 
 const root = document.getElementById('root')
 if (!root) {

@@ -60,13 +60,17 @@ ubicación, pagos, USB, puertos serie, HID, MIDI, sensores y captura de pantalla
 - Título "Algo salió mal", botón **Reintentar** (recarga la página) y enlace **Ir al inicio**
   (navegación completa a `/`).
 - No muestra el mensaje, la traza ni el código del error.
+- No borra ni guarda datos: solo recarga o navega. Por eso puede decir "Tus datos guardados no se
+  modificaron".
 - Al aparecer, el foco queda en el título.
 
 ### Fragmento que ya no existe
 
 Después de un deploy, una pestaña abierta puede pedir un fragmento viejo. La app recarga sola **una
 vez**. No recarga si ya lo hizo en los últimos 60 segundos, si no hay `sessionStorage` o si no hay
-conexión: en esos casos muestra la pantalla de error.
+conexión: en esos casos muestra la pantalla de error. La recarga deja en la pantalla que se quería
+abrir. Si el fragmento que falta es el que programa un fijo desde el diálogo de movimiento, la recarga
+descarta lo escrito en el formulario (no había nada guardado todavía).
 
 ## Criterios de aceptación
 
@@ -81,17 +85,21 @@ conexión: en esos casos muestra la pantalla de error.
 
 - Sin conexión o con `sessionStorage` bloqueado no hay recarga automática.
 - Un error que no es de carga de código nunca recarga.
+- La pantalla no cubre fallos de los proveedores que envuelven al router (tema, sesión, avisos) ni
+  errores al arrancar, como una variable de entorno faltante.
 
 ## Tareas
 
 - [x] Spec
 - [x] Dependencias
 - [x] CSP y `Permissions-Policy`
-- [ ] Pantalla de error y recarga por fragmento viejo
+- [x] Pantalla de error y recarga por fragmento viejo
 - [ ] Verificación en navegador
 
 ## Decisiones y notas
 
+- `vite:preloadError` llega antes de que el router cambie de dirección: recargar en el momento dejaba
+  en la pantalla anterior (se vio en el navegador). La recarga espera una tarea.
 - La spec 020 está reservada por otra rama.
 - `shadcn` sigue en `dependencies` de la web: `src/index.css` importa `shadcn/tailwind.css`. Solo se
   usa al compilar, pero moverlo a `devDependencies` queda fuera de este cambio. Por estar ahí,

@@ -9,10 +9,11 @@ import { MovementsPage } from './features/movements/MovementsPage'
 import { SavingsPage } from './features/savings/SavingsPage'
 import { HomePage } from './pages/HomePage'
 import { PasswordPage } from './pages/PasswordPage'
+import { ErrorPage } from './pages/ErrorPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
-export const routes: RouteObject[] = [
+const screens: RouteObject[] = [
   { path: '/recuperar', element: <PasswordPage key="request" /> },
   { path: '/clave', element: <PasswordPage key="password" change /> },
   { path: '/login', element: <LoginPage /> },
@@ -41,3 +42,6 @@ export const routes: RouteObject[] = [
     ],
   },
 ]
+
+/** The screens under one error boundary, so a failure in any of them isn't a blank page (spec 022). */
+export const routes: RouteObject[] = [{ errorElement: <ErrorPage />, children: screens }]
