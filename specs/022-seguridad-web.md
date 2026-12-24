@@ -1,0 +1,84 @@
+# 022 — Seguridad de la web
+
+**Estado:** en curso
+
+## Objetivo
+
+Limitar qué puede cargar y ejecutar la web (CSP y `Permissions-Policy`), que un error no deje la
+pantalla en blanco ni muestre detalles técnicos, y actualizar las dependencias de producción de la
+web que están atrasadas.
+
+## Alcance
+
+- `Content-Security-Policy` y `Permissions-Policy` en `apps/web/vercel.json`, para todas las rutas.
+- Pantalla de error para fallos de dibujo y de carga de cualquier ruta.
+- Una sola recarga automática cuando falta un fragmento de código por un deploy nuevo.
+- `react-router` y `zod` en su última versión del mismo mayor, con una sola versión instalada.
+
+### Fuera de alcance
+
+- Cambios en Supabase, `apps/mobile` o la lógica de `core` y `data`.
+- Reporte de violaciones de la CSP (`report-to`) y registro de errores en un servicio externo.
+- `overrides` de pnpm o actualizar otras dependencias para bajar el resto del `pnpm audit`.
+
+## Comportamiento
+
+### Política de contenido
+
+Todo sale del propio sitio salvo lo de esta tabla. Sin comodines ni `'unsafe-eval'`, y el sitio no
+se puede mostrar dentro de un marco.
+
+| Permiso                                  | Quién lo necesita                             |
+| ---------------------------------------- | --------------------------------------------- |
+| `script-src 'sha256-…'`                  | El script de `index.html` que aplica el tema  |
+| `img-src data:`                          | Imágenes chicas que Vite incrusta al compilar |
+| `connect-src` del proyecto de Supabase   | Sesión y datos (la app no usa Realtime)       |
+| `connect-src https://api.binance.com`    | Precio de bitcoin (spec 010)                  |
+| `connect-src https://dolarapi.com`       | Dólar MEP (spec 009)                          |
+| `worker-src` y `manifest-src` del propio | El service worker y la app instalable         |
+
+Si cambia el script del tema, hay que actualizar su hash (hay un test que lo exige). Si se agrega un
+servicio externo, se agrega a `connect-src`.
+
+`Permissions-Policy` apaga las funciones del navegador que la app no usa: cámara, micrófono,
+ubicación, pagos, USB, puertos serie, Bluetooth, HID, MIDI, sensores, captura de pantalla y temas de
+navegación.
+
+### Pantalla de error
+
+- Título "Algo salió mal", botón **Reintentar** (recarga la página) y enlace **Ir al inicio**
+  (navegación completa a `/`).
+- No muestra el mensaje, la traza ni el código del error.
+- Al aparecer, el foco queda en el título.
+
+### Fragmento que ya no existe
+
+Después de un deploy, una pestaña abierta puede pedir un fragmento viejo. La app recarga sola **una
+vez**. No recarga si ya lo hizo en los últimos 60 segundos, si no hay `sessionStorage` o si no hay
+conexión: en esos casos muestra la pantalla de error.
+
+## Criterios de aceptación
+
+- [ ] La app compilada se usa entera sin ninguna violación de la CSP en la consola.
+- [ ] Un script inyectado y un pedido a un origen no permitido quedan bloqueados.
+- [ ] Un test falla si el script del tema y su hash no coinciden, o si la política se afloja.
+- [ ] Un error al dibujar una ruta muestra la pantalla de error sin detalles técnicos.
+- [ ] Un fragmento faltante recarga una sola vez y después muestra la pantalla de error.
+- [ ] `react-router` y `zod` quedan en una sola versión cada uno.
+
+## Casos borde
+
+- Sin conexión o con `sessionStorage` bloqueado no hay recarga automática.
+- Un error que no es de carga de código nunca recarga.
+
+## Tareas
+
+- [ ] Spec
+- [ ] Dependencias
+- [ ] CSP y `Permissions-Policy`
+- [ ] Pantalla de error y recarga por fragmento viejo
+- [ ] Verificación en navegador
+
+## Decisiones y notas
+
+- La spec 020 está reservada por otra rama.
