@@ -21,6 +21,7 @@ Una spec por feature, en orden. Copiar `_template.md` para crear una nueva.
 | 015 | [Cuentas](015-cuentas.md)                               | hecha    |
 | 021 | [Diagnóstico de pagos](021-diagnostico-pagos.md)        | en curso |
 | 022 | [Seguridad de la web](022-seguridad-web.md)             | hecha    |
+| 023 | [Mejoras de uso en la web](023-mejoras-de-uso-web.md)   | hecha    |
 
 ## Ideas para después del MVP
 

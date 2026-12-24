@@ -95,12 +95,28 @@ export function HomePage() {
         })
       : null
   const look = mood && moodLook(mood)
+  // "Te queda" only with both sources (spec 023): without one it would look higher than it is
   const left =
-    summary.data &&
-    leftThisMonth(summary.data[currency], {
-      saved: saved ?? { amount: 0, currency },
-      invested: invested ?? { amount: 0, currency },
-    })
+    summary.data && saved && invested
+      ? leftThisMonth(summary.data[currency], { saved, invested })
+      : null
+  const savingsFailed = !contributions.data && contributions.isError
+  const investmentsFailed = !purchases.data && purchases.isError
+  const notDiscounted =
+    savingsFailed && investmentsFailed
+      ? 'No pudimos cargar tus ahorros ni tus inversiones. Este resultado no los descuenta.'
+      : savingsFailed
+        ? 'No pudimos cargar tus ahorros. Este resultado no descuenta ahorros ni inversiones.'
+        : investmentsFailed
+          ? 'No pudimos cargar tus inversiones. Este resultado no descuenta ahorros ni inversiones.'
+          : null
+  // The big figure: what's left, the month's result if a source failed, or nothing yet
+  const figure = notDiscounted ? summary.data?.[currency].net : left
+
+  function retrySetAside() {
+    if (savingsFailed) void contributions.refetch()
+    if (investmentsFailed) void purchases.refetch()
+  }
   const nearLimit = progress
     .filter((p) => p.status === 'warning' && p.remaining.amount > 0)
     .sort((a, b) => b.ratio - a.ratio)[0]
@@ -132,7 +148,12 @@ export function HomePage() {
       <Welcome />
 
       {mood ? (
-        <MoodGreeting mood={mood} month={month} tip={tip} />
+        <MoodGreeting
+          mood={mood}
+          month={month}
+          tip={tip}
+          incomplete={saved === undefined || invested === undefined}
+        />
       ) : (
         <div aria-hidden="true" className="flex items-center gap-4 px-1 py-1 sm:gap-5 sm:px-2">
           <Skeleton className="size-20 sm:size-24" />
@@ -179,15 +200,28 @@ export function HomePage() {
             {/* The mood's chip is its own term ("Estado"); the grid puts it next to the result's label */}
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5">
               {/* What's left after saving and investing (spec 012) */}
-              <dt className="row-start-1 text-base font-semibold text-tone-strong">Te queda</dt>
+              <dt className="row-start-1 text-base font-semibold text-tone-strong">
+                {notDiscounted ? 'Resultado del mes' : 'Te queda'}
+              </dt>
               <dd
                 className="col-span-2 row-start-2 mt-2 font-mono leading-tight font-medium tracking-tight text-tone-strong transition-colors duration-500 [overflow-wrap:anywhere]"
                 style={{
                   // Fit the final monospaced amount throughout the count-up.
-                  fontSize: `clamp(1.5rem, ${155 / formatSignedMoney(left ?? summary.data[currency].net).length}cqi, 3.75rem)`,
+                  fontSize: `clamp(1.5rem, ${155 / formatSignedMoney(figure ?? summary.data[currency].net).length}cqi, 3.75rem)`,
                 }}
               >
-                <AnimatedMoney money={left ?? summary.data[currency].net} signed />
+                {figure ? (
+                  // Keyed so it never counts from the month's result up to what's left
+                  <AnimatedMoney key={notDiscounted ? 'result' : 'left'} money={figure} signed />
+                ) : (
+                  // Inside the amount's line, so the panel doesn't jump when it arrives
+                  <span
+                    role="status"
+                    className="font-sans text-base font-medium tracking-normal text-muted-foreground"
+                  >
+                    Calculando lo que te queda…
+                  </span>
+                )}
               </dd>
               {look?.chip && (
                 <>
@@ -202,6 +236,14 @@ export function HomePage() {
                 </>
               )}
             </dl>
+            {notDiscounted && (
+              <div role="alert" className="mt-3 space-y-2">
+                <p className="max-w-md text-sm text-destructive">{notDiscounted}</p>
+                <Button variant="secondary" size="sm" onClick={retrySetAside}>
+                  Reintentar
+                </Button>
+              </div>
+            )}
             {left && left.amount !== summary.data[currency].net.amount && (
               <p className="mt-2 text-sm text-muted-foreground">
                 Resultado sin contar ahorro e inversión:{' '}

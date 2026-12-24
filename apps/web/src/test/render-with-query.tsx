@@ -19,5 +19,5 @@ export function renderWithQuery(ui: ReactElement, { route = '/' }: { route?: str
       <Toaster />
     </QueryClientProvider>,
   )
-  return { router }
+  return { router, queryClient }
 }
